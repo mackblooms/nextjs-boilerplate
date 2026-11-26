@@ -114,7 +114,6 @@ export default function SeasonSquadBuilder({ teams }: { teams: SeasonTeam[] }) {
   const budgetProgress = <progress className={styles.budgetProgress} max={100} value={Math.min(summary.spent, 100)} aria-label={`${summary.spent} of 100 points spent`} />;
 
   return <>
-    <UiStatus tone="info"><strong>Season preview</strong> · Build a {seasonPricing.squadSize}-team squad with exactly 100 points. Drafts save only in this browser; prices and rules are still under review. This is not a live contest entry.</UiStatus>
     <div className={styles.budgetBar} role="group" aria-label="Squad budget">
       {budgetStats}
       <a className={styles.squadJump} href="#season-squad">View squad ↓</a>

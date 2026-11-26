@@ -741,7 +741,7 @@ export default function AppTopNav() {
     },
   ];
   const dockItems = isSeasonPreview ? [
-    { key: "home", label: "Season", href: homeHref, isActive: !isSeasonStandings, Icon: HomeIcon },
+    { key: "home", label: "Home", href: homeHref, isActive: !isSeasonStandings, Icon: HomeIcon },
     { key: "teams", label: "Teams", href: `${homeHref}#season-teams`, isActive: false, Icon: ChecklistIcon },
     { key: "squad", label: "My squad", href: `${homeHref}#season-squad`, isActive: false, Icon: GroupIcon },
     { key: "standings", label: "Standings", href: `${homeHref}/standings`, isActive: isSeasonStandings, Icon: PodiumIcon },
@@ -904,7 +904,7 @@ export default function AppTopNav() {
                       }
                     }}
                   >
-                    {sportCompetition.slug === "college-basketball" ? "College season" : sportCompetition.shortName}
+                    {sportCompetition.shortName}
                   </Link>
                 );
               })}

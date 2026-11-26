@@ -1,4 +1,9 @@
-.page { max-width: 1320px; margin-block: 28px; }
+.page { max-width: 1240px; margin-block: var(--space-10); }
+/* Signed in, the app header already provides competition switching and season navigation. */
+:global(body.has-app-shell) .page > :global(.competition-switcher),
+:global(body.has-app-shell) .seasonNav { display: none; }
+/* The stack gap handles spacing between the shared dashboard blocks. */
+.page :global(.home-dashboard-hero), .page :global(.home-dashboard-stats) { margin-bottom: 0; }
 .seasonNav { display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px; }
 .seasonNav a { padding: 10px 14px; border-radius: var(--radius-md); color: var(--muted-foreground); text-decoration: none; font-weight: 750; font-size: 13px; }
 .seasonNav a:hover { color: var(--foreground); background: var(--surface); }
@@ -7,15 +12,7 @@
 .page :global(.competition-switcher) { width: 100%; }
 .page :global(.competition-switcher--compact .competition-switcher-grid) { display: flex; overflow-x: auto; max-width: none; padding-bottom: 4px; scrollbar-width: thin; }
 .page :global(.competition-choice) { flex: 0 0 175px; }
-.hero { display: grid; grid-template-columns: 1fr auto; gap: 32px; align-items: center; padding: clamp(24px, 4vw, 48px); border: 1px solid var(--border-color); border-radius: var(--radius-2xl); background: radial-gradient(ellipse at top right, color-mix(in srgb, var(--primary) 16%, transparent), transparent 65%), var(--surface); }
 .eyebrow { font-family: var(--font-app-mono), monospace; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted-foreground); }
-.hero h1 { font-family: var(--font-brand-display), sans-serif; font-size: clamp(42px, 6vw, 76px); font-weight: 700; line-height: 1; letter-spacing: -.02em; margin: 16px 0; }
-.hero h1 span { color: var(--primary); }
-.hero p { max-width: 600px; color: var(--muted-foreground); line-height: 1.65; margin-bottom: 0; }
-.heroStat { display: grid; gap: 6px; border-left: 1px solid var(--border-color); padding-left: 38px; }
-.heroStat strong { font-family: var(--font-brand-display), sans-serif; font-size: 92px; line-height: 1; }
-.heroStat span { font-weight: 800; }
-.heroStat small { color: var(--muted-foreground); }
 /* Phone-only sticky budget bar; on two-column layouts the same readout lives in the squad panel. */
 .budgetBar { display: none; }
 .budgetStats { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); }
@@ -120,10 +117,6 @@
 @media (min-width: 1250px) { .teamGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1000px) { .builder { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; } .filters { grid-template-columns: 1fr 1fr; } .filters label:first-child { grid-column: 1 / -1; } .teamGrid { grid-template-columns: 1fr; } }
 @media (max-width: 760px) {
-  .hero { grid-template-columns: 1fr; gap: 20px; }
-  .heroStat { border-left: 0; border-top: 1px solid var(--border-color); padding: 16px 0 0; grid-template-columns: auto 1fr; align-items: center; column-gap: 18px; }
-  .heroStat strong { font-size: 58px; grid-row: span 2; }
-  .heroStat span { align-self: end; } .heroStat small { align-self: start; }
   .builder { grid-template-columns: 1fr; }
   .teamGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .squadColumn { position: static; } .squadCard { max-height: none; overflow: visible; }
@@ -135,4 +128,4 @@
   .squadJump { font-size: 11px; }
   .ruleGrid { grid-template-columns: 1fr; gap: 12px; }
 }
-@media (max-width: 420px) { .teamGrid { grid-template-columns: 1fr; } .hero p { font-size: 13px; } .budgetBar .budgetStats { column-gap: var(--space-4); } .filters { gap: 8px; } }
+@media (max-width: 420px) { .teamGrid { grid-template-columns: 1fr; } .budgetBar .budgetStats { column-gap: var(--space-4); } .filters { gap: 8px; } }

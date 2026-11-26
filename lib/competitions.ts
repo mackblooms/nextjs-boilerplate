@@ -41,7 +41,7 @@ export const competitions: Competition[] = [
 export const seasonPreview = {
   slug: "college-basketball",
   sport: "NCAAB · season",
-  shortName: "College basketball season",
+  shortName: "CBB (Season)",
   description: "Build a 100-point squad and explore season-long college basketball.",
   href: "/college-basketball",
   status: "preview",
