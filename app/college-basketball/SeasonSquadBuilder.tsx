@@ -104,14 +104,21 @@ export default function SeasonSquadBuilder({ teams }: { teams: SeasonTeam[] }) {
 
   function clearFilters() { setQuery(""); setBand(-1); setConference(""); setOnlySelected(false); setVisible(36); }
 
+  // Shared budget readout: pinned at the top of the squad panel on two-column layouts,
+  // and in a slim sticky bar on phones where the squad sits below the team board.
+  const budgetStats = <div className={styles.budgetStats}>
+    <div><small>{summary.remaining < 0 ? "Points over budget" : "Points left"}</small><strong>{Math.abs(summary.remaining)}<span> / 100</span></strong></div>
+    <div><small>Teams</small><strong>{selected.length}<span> / {seasonPricing.squadSize}</span></strong></div>
+    <div className={styles.budgetProjection}><small>Projected win %</small><strong>{percentage(summary.percentage)}</strong></div>
+  </div>;
+  const budgetProgress = <progress className={styles.budgetProgress} max={100} value={Math.min(summary.spent, 100)} aria-label={`${summary.spent} of 100 points spent`} />;
+
   return <>
     <UiStatus tone="info"><strong>Season preview</strong> · Build a {seasonPricing.squadSize}-team squad with exactly 100 points. Drafts save only in this browser; prices and rules are still under review. This is not a live contest entry.</UiStatus>
-    <div className={styles.budgetBar} aria-label="Squad budget">
-      <div><small>{summary.remaining < 0 ? "POINTS OVER BUDGET" : "POINTS LEFT"}</small><strong>{Math.abs(summary.remaining)}<span> / 100</span></strong></div>
-      <div><small>YOUR TEAMS</small><strong>{selected.length}<span> / {seasonPricing.squadSize}</span></strong></div>
-      <div className={styles.budgetProjection}><small>PROJECTED WIN %</small><strong>{percentage(summary.percentage)}</strong></div>
+    <div className={styles.budgetBar} role="group" aria-label="Squad budget">
+      {budgetStats}
       <a className={styles.squadJump} href="#season-squad">View squad ↓</a>
-      <progress className={styles.budgetProgress} max={100} value={Math.min(summary.spent, 100)} aria-label={`${summary.spent} of 100 points spent`} />
+      {budgetProgress}
     </div>
     <div className={styles.builder}>
       <section className={styles.board} aria-labelledby="team-board-title" id="season-teams">
@@ -146,6 +153,7 @@ export default function SeasonSquadBuilder({ teams }: { teams: SeasonTeam[] }) {
       <aside className={styles.squadColumn} id="season-squad" aria-labelledby="season-squad-title">
         <UiCard className={styles.squadCard}>
           <div className={styles.sectionHeading}><div><span className={styles.eyebrow}>YOUR SEASON STARTS HERE</span><h2 id="season-squad-title">Your squad</h2></div><span className={styles.privateBadge}>Device only</span></div>
+          <div className={styles.squadSummary} role="group" aria-label="Squad budget">{budgetStats}{budgetProgress}</div>
           <label className={styles.nameLabel}><span>Squad name</span><UiInput value={name} maxLength={60} disabled={!loaded} onChange={e => { setName(e.target.value); setDirty(true); }} /></label>
           <section className={styles.draftTracker} aria-labelledby="draft-tracker-title">
             <div className={styles.trackerHeading}><h3 id="draft-tracker-title">Your path to {seasonPricing.squadSize}</h3><strong>{selected.length} / {seasonPricing.squadSize}</strong></div>

@@ -283,20 +283,24 @@ body {
 }
 
 body.has-app-shell {
-  padding-top: calc(90px + env(safe-area-inset-top));
+  --app-header-offset: calc(90px + env(safe-area-inset-top));
+  padding-top: var(--app-header-offset);
   padding-bottom: calc(102px + env(safe-area-inset-bottom));
 }
 
 body:not(.is-native-app-shell).has-app-shell.has-web-home-sport-rail {
-  padding-top: calc(166px + env(safe-area-inset-top));
+  --app-header-offset: calc(166px + env(safe-area-inset-top));
+  padding-top: var(--app-header-offset);
 }
 
 body.is-native-app-shell.has-app-shell {
-  padding-top: calc(128px + env(safe-area-inset-top));
+  --app-header-offset: calc(128px + env(safe-area-inset-top));
+  padding-top: var(--app-header-offset);
 }
 
 body.is-native-app-shell.has-app-shell.has-home-sport-rail {
-  padding-top: calc(148px + env(safe-area-inset-top));
+  --app-header-offset: calc(148px + env(safe-area-inset-top));
+  padding-top: var(--app-header-offset);
 }
 
 body.app-launch-active {
@@ -3587,20 +3591,24 @@ button.world-cup-bracket-team:hover {
   }
 
   body.has-app-shell {
-    padding-top: calc(84px + env(safe-area-inset-top));
+    --app-header-offset: calc(84px + env(safe-area-inset-top));
+    padding-top: var(--app-header-offset);
     padding-bottom: calc(94px + env(safe-area-inset-bottom));
   }
 
   body:not(.is-native-app-shell).has-app-shell.has-web-home-sport-rail {
-    padding-top: calc(154px + env(safe-area-inset-top));
+    --app-header-offset: calc(154px + env(safe-area-inset-top));
+    padding-top: var(--app-header-offset);
   }
 
   body.is-native-app-shell.has-app-shell {
-    padding-top: calc(122px + env(safe-area-inset-top));
+    --app-header-offset: calc(122px + env(safe-area-inset-top));
+    padding-top: var(--app-header-offset);
   }
 
   body.is-native-app-shell.has-app-shell.has-home-sport-rail {
-    padding-top: calc(140px + env(safe-area-inset-top));
+    --app-header-offset: calc(140px + env(safe-area-inset-top));
+    padding-top: var(--app-header-offset);
   }
 
   main,
