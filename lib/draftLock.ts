@@ -66,5 +66,5 @@ export function isDraftLibraryLocked(
 
 export function draftLibraryLockMessage(competitionValue?: string | null): string {
   const competitionSlug = normalizeCompetitionSlug(competitionValue);
-  return `Draft editing is locked after first tip (${formatDraftLockTimeET(null, competitionSlug)}).`;
+  return `Drafts closed when the tournament started (${formatDraftLockTimeET(null, competitionSlug)}).`;
 }

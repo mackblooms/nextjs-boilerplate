@@ -27,7 +27,6 @@ import {
   UiButton,
   UiLoadingState,
   UiStatus,
-  UiTooltip,
 } from "@/app/components/ui/primitives";
 
 type LiveScoreState = "LIVE" | "UPCOMING" | "FINAL";
@@ -139,25 +138,7 @@ type DraftPoolTeamSeedRow = {
 
 type ScoreViewMode = "my-teams" | "all-scores";
 
-const scorePanelStyle = {
-  border: "1px solid var(--border-color)",
-  borderRadius: 12,
-  padding: 12,
-  background: "var(--surface)",
-  display: "grid",
-  gap: 8,
-  minHeight: 180,
-};
-
-const scoreRowStyle = {
-  border: "1px solid var(--border-color)",
-  borderRadius: 10,
-  padding: "8px 10px",
-  background: "var(--surface-muted)",
-  display: "grid",
-  gap: 4,
-};
-
+const SCORES_UNAVAILABLE_MESSAGE = "Scores aren’t available right now. We’ll keep checking.";
 const LANDING_LOOKBACK_DAYS = 1;
 const LANDING_LOOKAHEAD_DAYS = 1;
 const MAX_HOME_DRAFTS = 10;
@@ -263,121 +244,102 @@ function LandingPage({
 }) {
   const competition = getCompetition(activeCompetitionSlug ?? "march-madness");
   const howItWorksHref = `/how-it-works?competition=${competition.slug}`;
+  const trackCta = (cta: string) =>
+    trackEvent({
+      eventName: "home_cta_click",
+      metadata: { cta, has_invite: Boolean(invitePoolId), logged_in: false },
+    });
 
   return (
-    <main className="page-shell home-page-shell home-landing-shell">
-      <section className="landing-hero court-glow" aria-label="bracketball home">
+    <main className="landing">
+      <div className="landing-bar">
+        <Link href="/" aria-label="bracketball home">
+          <Image src="/bracketball-logo-mark.png" alt="" width={280} height={80} priority />
+        </Link>
+        <Link href={loginHref} onClick={() => trackCta("login_header")}>
+          Log in
+        </Link>
+      </div>
+
+      <section className="landing-hero" aria-labelledby="landing-title">
         <div className="landing-hero-copy">
-          <Link href="/" className="landing-logo-only-link" aria-label="go to bracketball home">
-            <Image
-              src="/bracketball-logo-mark.png"
-              alt="bracketball logo"
-              width={280}
-              height={80}
-              className="landing-primary-mark"
-              priority
-            />
-          </Link>
-          <span className="landing-kicker">
-            {competition.shortName} pools are live
-          </span>
-          <h1 className="landing-title">draft teams. beat the board.</h1>
-          <p className="landing-copy">
-            build private tournament pools, draft teams by value, and track every score swing from one live command center.
+          <span className="landing-eyebrow">{competition.shortName} pools are open</span>
+          <h1 id="landing-title" className="landing-title">Draft teams. Beat the board.</h1>
+          <p className="landing-lede">
+            Spend 100 points on teams, enter your draft in a private pool with friends, and watch
+            the standings move with every result.
           </p>
 
           {invitePoolId ? (
-            <p className="landing-invite-text">
-              you are being invited to join <b>{invitePoolName ?? "this pool"}</b>.
+            <p className="landing-invite">
+              You’ve been invited to join <b>{invitePoolName ?? "a pool"}</b>.
             </p>
           ) : null}
 
-          <div className="landing-action-row">
+          <div className="landing-actions">
             <Link
               href={loginHref}
-              className="btn btn-primary landing-action-button"
-              onClick={() =>
-                trackEvent({
-                  eventName: "home_cta_click",
-                  metadata: { cta: "login_signup", has_invite: Boolean(invitePoolId), logged_in: false },
-                })
-              }
+              className="ui-btn ui-btn--lg ui-btn--primary"
+              onClick={() => trackCta("login_signup")}
             >
-              {invitePoolId ? "join pool" : "login / sign up"}
+              {invitePoolId ? "Join pool" : "Sign up or log in"}
             </Link>
-            <Link
-              href={howItWorksHref}
-              className="btn btn-secondary landing-action-button"
-              onClick={() =>
-                trackEvent({
-                  eventName: "home_cta_click",
-                  metadata: { cta: "how_it_works", has_invite: Boolean(invitePoolId), logged_in: false },
-                })
-              }
-            >
-              how it works
+            <Link href={howItWorksHref} className="landing-text-link" onClick={() => trackCta("how_it_works")}>
+              How scoring works
             </Link>
-          </div>
-
-          <div className="landing-stat-strip" aria-label="platform stats">
-            <div>
-              <strong className="num">100</strong>
-              <span>draft budget</span>
-            </div>
-            <div>
-              <strong className="num">8</strong>
-              <span>price tiers</span>
-            </div>
-            <div>
-              <strong className="num">live</strong>
-              <span>leaderboards</span>
-            </div>
           </div>
         </div>
 
-        <aside className="console-panel landing-live-console" aria-label="live preview">
-          <div className="landing-console-head">
-            <span><span className="live-dot" aria-hidden="true" /> in play now</span>
-            <strong>{competition.shortName}</strong>
+        <figure className="landing-preview" aria-labelledby="landing-preview-title">
+          <div className="landing-preview-head">
+            <strong id="landing-preview-title">Sample pool standings</strong>
+            <span>{competition.shortName}</span>
           </div>
-          <div className="landing-console-rows">
-            {[
-              ["1", "your entry", "+18", "142"],
-              ["2", "downtown draft", "+11", "136"],
-              ["3", "value hunters", "+8", "129"],
-              ["4", "chalk talk", "+3", "121"],
-            ].map(([rank, name, live, total]) => (
-              <div key={rank} className="landing-console-row">
-                <span className="num">{rank}</span>
-                <strong>{name}</strong>
-                <span className="num landing-live-points">{live}</span>
-                <span className="num">{total}</span>
-              </div>
-            ))}
-          </div>
-          <div className="landing-match-list">
-            {["favorites holding", "longshots alive", "leaderboard moving"].map((label) => (
-              <div key={label}>
-                <span className="live-dot" aria-hidden="true" />
-                <span>{label}</span>
-              </div>
-            ))}
-          </div>
-        </aside>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Rank</th>
+                <th scope="col">Entry</th>
+                <th scope="col">Today</th>
+                <th scope="col">Points</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                ["1", "Downtown Draft", "+11", "142", false],
+                ["2", "Your entry", "+18", "136", true],
+                ["3", "Value Hunters", "+8", "129", false],
+                ["4", "Chalk Talk", "+3", "121", false],
+              ].map(([rank, name, today, total, isYou]) => (
+                <tr key={String(rank)} data-you={isYou ? "true" : undefined}>
+                  <td className="num">{rank}</td>
+                  <td>{name}</td>
+                  <td className="num landing-up">{today}</td>
+                  <td className="num">{total}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <figcaption className="landing-preview-note">Example data. Real standings update as games finish.</figcaption>
+        </figure>
       </section>
 
-      <section className="landing-how-grid" aria-label="how it plays">
-        {[
-          ["1", "draft by value", "spend your budget on teams with the best path and upside."],
-          ["2", "join private pools", "reuse saved drafts or build entries for each pool."],
-          ["3", "follow every swing", "scores, ranks, and live movement stay in one app-like view."],
-        ].map(([step, title, body]) => (
-          <article key={step} className="console-panel landing-step-card">
-            <span className="num">{step}</span>
-            <strong>{title}</strong>
-            <p>{body}</p>
-          </article>
-        ))}
+      <section className="landing-steps" aria-labelledby="landing-steps-title">
+        <h2 id="landing-steps-title">How it works</h2>
+        <ol>
+          <li>
+            <strong>Draft by value</strong>
+            <p>Every team has a price. Spend your 100 points on the mix of favorites and long shots you believe in.</p>
+          </li>
+          <li>
+            <strong>Join a private pool</strong>
+            <p>Create a pool or join one with an invite link. Reuse a saved draft or build a new entry.</p>
+          </li>
+          <li>
+            <strong>Follow the standings</strong>
+            <p>Points update as results come in, so you always know where you stand and which games matter.</p>
+          </li>
+        </ol>
       </section>
     </main>
   );
@@ -526,8 +488,8 @@ function HomeLoading() {
   return (
     <main className="page-shell page-card" style={{ maxWidth: 520 }}>
       <UiLoadingState
-        title="loading home"
-        description="preparing your dashboard, pools, drafts, and live scores."
+        title="Loading your dashboard"
+        description="Getting your pools, drafts and today’s scores."
       />
     </main>
   );
@@ -664,7 +626,6 @@ function ScorePanel({
   trackedEspnSet,
   trackedKeySet,
   competitionSlug,
-  titleAccessory,
 }: {
   title: string;
   games: LiveScoreGame[];
@@ -674,132 +635,45 @@ function ScorePanel({
   trackedEspnSet?: Set<string>;
   trackedKeySet?: Set<string>;
   competitionSlug: CompetitionSlug;
-  titleAccessory?: ReactNode;
 }) {
   const trackedEspn = trackedEspnSet ?? new Set<string>();
   const trackedKeys = trackedKeySet ?? new Set<string>();
 
+  const renderTeam = (name: string, score: number | null, tracked: boolean) => (
+    <div className="home-score-team" data-tracked={tracked}>
+      <span className="home-score-team-name" title={name}>
+        {tracked ? <span aria-label="Your team">★</span> : null}
+        {competitionSlug === "world-cup" ? <WorldCupTeamLabel name={name} /> : name}
+      </span>
+      <span className="num home-score-value">{score ?? "–"}</span>
+    </div>
+  );
+
   return (
-    <aside className="home-score-panel home-dashboard-card console-panel" style={scorePanelStyle}>
-      <div
-        className="home-section-heading"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
-          flexWrap: "wrap",
-        }}
-      >
-        <div style={{ fontWeight: 900, fontSize: 15 }}>{title}</div>
-        {titleAccessory ? <div>{titleAccessory}</div> : null}
+    <aside className="home-score-panel console-panel" aria-label={title}>
+      <div className="home-section-heading">
+        <h2>{title}</h2>
       </div>
-      {loading ? (
-        <UiLoadingState
-          title="loading scores"
-          description="checking live and upcoming games."
-        />
-      ) : null}
+      {loading ? <UiLoadingState title="Loading scores" description="Checking today’s games." /> : null}
       {!loading && error ? <UiStatus tone="error">{error}</UiStatus> : null}
-      {!loading && !error && games.length === 0 ? (
-        <UiEmptyState as="div">{emptyMessage}</UiEmptyState>
-      ) : null}
+      {!loading && !error && games.length === 0 ? <UiEmptyState as="div">{emptyMessage}</UiEmptyState> : null}
       {!loading &&
         !error &&
         games.map((game) => {
-          const awayTracked = isTrackedTeam(
-            game.awayTeamId,
-            game.awayTeamName,
-            game.awayTeam,
-            trackedEspn,
-            trackedKeys
-          );
-          const homeTracked = isTrackedTeam(
-            game.homeTeamId,
-            game.homeTeamName,
-            game.homeTeam,
-            trackedEspn,
-            trackedKeys
-          );
-          const gameHasTrackedTeam = awayTracked || homeTracked;
+          const awayTracked = isTrackedTeam(game.awayTeamId, game.awayTeamName, game.awayTeam, trackedEspn, trackedKeys);
+          const homeTracked = isTrackedTeam(game.homeTeamId, game.homeTeamName, game.homeTeam, trackedEspn, trackedKeys);
 
           const row = (
-            <article
-              className="home-score-row"
-              style={{
-                ...scoreRowStyle,
-                border: gameHasTrackedTeam
-                  ? "1px solid var(--highlight-border)"
-                  : "1px solid var(--border-color)",
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  gap: 8,
-                  border: awayTracked ? "1px solid var(--highlight-border)" : "1px solid transparent",
-                  borderRadius: 8,
-                  padding: "2px 6px",
-                  background: awayTracked ? "var(--highlight)" : "transparent",
-                }}
-              >
-                <span
-                  style={{ fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 8, minWidth: 0 }}
-                  title={game.awayTeamName}
-                >
-                  {awayTracked ? <span style={{ fontWeight: 900 }}>★</span> : null}
-                  {competitionSlug === "world-cup" ? (
-                    <WorldCupTeamLabel name={game.awayTeamName} />
-                  ) : (
-                    <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {game.awayTeamName}
-                    </span>
-                  )}
+            <article className="home-score-row" data-tracked={awayTracked || homeTracked}>
+              {renderTeam(game.awayTeamName, game.awayScore, awayTracked)}
+              {renderTeam(game.homeTeamName, game.homeScore, homeTracked)}
+              <div className="home-score-meta">
+                <span className="home-score-status">
+                  {game.state === "LIVE" ? <span className="live-status-dot" aria-label="Live" /> : null}
+                  {statusLabel(game)}
                 </span>
-                <span className="num" style={{ fontWeight: 900 }}>{game.awayScore ?? "-"}</span>
+                {game.boxScoreUrl ? <span className="home-score-box">Box score</span> : null}
               </div>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  gap: 8,
-                  border: homeTracked ? "1px solid var(--highlight-border)" : "1px solid transparent",
-                  borderRadius: 8,
-                  padding: "2px 6px",
-                  background: homeTracked ? "var(--highlight)" : "transparent",
-                }}
-              >
-                <span
-                  style={{ fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 8, minWidth: 0 }}
-                  title={game.homeTeamName}
-                >
-                  {homeTracked ? <span style={{ fontWeight: 900 }}>★</span> : null}
-                  {competitionSlug === "world-cup" ? (
-                    <WorldCupTeamLabel name={game.homeTeamName} />
-                  ) : (
-                    <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {game.homeTeamName}
-                    </span>
-                  )}
-                </span>
-                <span className="num" style={{ fontWeight: 900 }}>{game.homeScore ?? "-"}</span>
-              </div>
-              <div
-                style={{
-                  alignItems: "center",
-                  display: "inline-flex",
-                  fontSize: 12,
-                  gap: 7,
-                  opacity: 0.8,
-                }}
-              >
-                {game.state === "LIVE" ? <span className="live-status-dot home-live-status-dot" aria-label="Live game" /> : null}
-                <span>{statusLabel(game)}</span>
-              </div>
-              {game.boxScoreUrl ? (
-                <div style={{ fontSize: 12, fontWeight: 700, marginTop: 2 }}>View box score</div>
-              ) : null}
             </article>
           );
 
@@ -811,8 +685,8 @@ function ScorePanel({
               href={game.boxScoreUrl}
               target="_blank"
               rel="noreferrer noopener"
-              style={{ textDecoration: "none", color: "inherit" }}
-              aria-label={`View box score for ${game.awayTeamName} at ${game.homeTeamName}`}
+              className="home-score-link"
+              aria-label={`Box score: ${game.awayTeamName} at ${game.homeTeamName} (opens in a new tab)`}
             >
               {row}
             </a>
@@ -1759,12 +1633,14 @@ export function HomeContent({
 
         if (!canceled) {
           setScores(nextScores);
-          setScoresError(nextScores.length === 0 && apiError ? `Live feed issue: ${apiError}` : null);
+          if (nextScores.length === 0 && apiError) console.warn("Live scores unavailable:", apiError);
+          setScoresError(nextScores.length === 0 && apiError ? SCORES_UNAVAILABLE_MESSAGE : null);
         }
       } catch (e: unknown) {
         if (!canceled) {
           setScores([]);
-          setScoresError(e instanceof Error ? e.message : "Could not load scores.");
+          console.warn("Live scores failed:", e);
+          setScoresError(SCORES_UNAVAILABLE_MESSAGE);
         }
       } finally {
         if (!canceled) setScoresLoading(false);
@@ -1865,18 +1741,18 @@ export function HomeContent({
         onClick={() => setScoreViewMode("my-teams")}
         aria-pressed={scoreViewMode === "my-teams"}
       >
-        My Teams
+        My teams
       </button>
       <button
         type="button"
         onClick={() => setScoreViewMode("all-scores")}
         aria-pressed={scoreViewMode === "all-scores"}
       >
-        All Scores
+        All scores
       </button>
     </div>
   );
-  const homeDraftCountLabel = `${homeDrafts.length}/${MAX_HOME_DRAFTS} drafts created`;
+  const homeDraftCountLabel = `${homeDrafts.length} of ${MAX_HOME_DRAFTS} drafts used`;
   const selectedPoolPath = selectedPoolId ? `/pool/${selectedPoolId}` : competitionPoolPath;
   const selectedLeaderboardPath = selectedPoolId
     ? `/pool/${selectedPoolId}/leaderboard`
@@ -1884,29 +1760,29 @@ export function HomeContent({
   const nextStepCopy =
     homeDrafts.length === 0 && !homeDraftsLocked
       ? {
-          title: "build your first draft",
-          body: "pick your teams, save the lineup, then use it when you join or create a pool.",
-          action: "create draft",
+          title: "Build your first draft",
+          body: "Pick your teams and save the draft. You’ll use it when you join or create a pool.",
+          action: "Create draft",
           kind: "draft" as const,
         }
       : memberPools.length === 0
         ? {
-            title: "join or create a pool",
-            body: "pools turn your draft into a competition with standings, scores, and bragging rights.",
-            action: "find pools",
+            title: "Join or create a pool",
+            body: "A pool turns your draft into a competition with friends, with its own standings.",
+            action: "Find pools",
             kind: "pool" as const,
           }
         : trackedTeamCount === 0
           ? {
-              title: "finish entering your pool",
-              body: "submit picks in your active pool so your teams can be highlighted across the dashboard.",
-              action: "open pool",
+              title: "Finish entering your pool",
+              body: "Submit your picks so your teams are highlighted in the scores.",
+              action: "Open pool",
               kind: "pool-detail" as const,
             }
           : {
-              title: "check the leaderboard",
-              body: "see where you stand, then track live scores for the teams that can move you up.",
-              action: "view leaderboard",
+              title: "Check the standings",
+              body: "See where you stand and which games can move you up.",
+              action: "View standings",
               kind: "leaderboard" as const,
             };
   const toggleDraftPools = (draftId: string) => {
@@ -2071,25 +1947,15 @@ export function HomeContent({
   }
 
   return (
-    <main
-      className="page-shell home-page-shell"
-      style={{
-        maxWidth: 1240,
-        margin: "40px auto",
-        padding: 16,
-      }}
-    >
-      <section className="home-dashboard-hero home-dashboard-card console-panel court-glow" aria-label="Dashboard overview">
+    <main className="home-page-shell">
+      <section className="home-dashboard-hero console-panel" aria-labelledby="home-title">
         <div className="home-dashboard-intro">
-          <span className="home-dashboard-kicker">{activeCompetition.shortName} dashboard</span>
-          <h1>draft teams. join pools. track what moves the standings.</h1>
-          <p>
-            bracketball is your command center for saved drafts, active pools, live scores, and the teams that matter to your entries.
-          </p>
+          <h1 id="home-title">{activeCompetition.shortName}</h1>
+          <p>{activeCompetition.description}</p>
         </div>
 
         <div className="home-next-card">
-          <span>next best action</span>
+          <span>Next step</span>
           <strong>{nextStepCopy.title}</strong>
           <p>{nextStepCopy.body}</p>
           {nextStepCopy.kind === "draft" ? (
@@ -2099,7 +1965,7 @@ export function HomeContent({
               disabled={creatingHomeDraft || homeDraftsLocked}
               className="ui-btn ui-btn--md ui-btn--primary"
             >
-              {creatingHomeDraft ? "creating draft..." : nextStepCopy.action}
+              {creatingHomeDraft ? "Creating draft…" : nextStepCopy.action}
             </button>
           ) : (
             <Link
@@ -2118,32 +1984,24 @@ export function HomeContent({
         </div>
       </section>
 
-      <section className="home-dashboard-stats" aria-label="Dashboard stats">
+      <section className="home-dashboard-stats" aria-label="Your activity">
         <div className="home-stat-card">
-          <span>competition</span>
-          <strong className="num">{activeCompetition.shortName}</strong>
-        </div>
-        <div className="home-stat-card">
-          <span>joined pools</span>
+          <span>Pools joined</span>
           <strong className="num">{memberPools.length}</strong>
         </div>
         <div className="home-stat-card">
-          <span>saved drafts</span>
+          <span>Saved drafts</span>
           <strong className="num">{homeDrafts.length}</strong>
         </div>
         <div className="home-stat-card">
-          <span>tracked teams</span>
+          <span>Teams tracked</span>
           <strong className="num">{trackedTeamCount}</strong>
         </div>
       </section>
 
-      <section className="home-pool-toolbar home-dashboard-card console-panel" aria-label="Scoreboard context">
-        <div className="home-pool-context">
-          <span>
-            {scoreViewMode === "my-teams"
-              ? "showing selected teams from"
-              : "highlighting teams from"}
-          </span>
+      <section className="home-pool-toolbar console-panel" aria-label="Score highlighting">
+        <label className="home-pool-context" htmlFor="home-pool-selector">
+          {scoreViewMode === "my-teams" ? "Showing your teams from" : "Highlighting your teams from"}
           <select
             id="home-pool-selector"
             value={selectedPoolId}
@@ -2152,7 +2010,7 @@ export function HomeContent({
             className="ui-control ui-select home-pool-select"
           >
             {memberPools.length === 0 ? (
-              <option value="">no joined pools</option>
+              <option value="">No pools joined</option>
             ) : (
               memberPools.map((pool) => (
                 <option key={pool.id} value={pool.id}>
@@ -2161,82 +2019,54 @@ export function HomeContent({
               ))
             )}
           </select>
-        </div>
+        </label>
 
         {memberPools.length === 0 ? (
-          <p className="home-context-note">
-            join a pool to highlight your drafted teams on the scoreboard.
-          </p>
+          <p className="home-context-note">Join a pool to highlight your teams in the scores.</p>
         ) : null}
 
         {selectedPoolName && personalizedLoaded && trackedTeamCount === 0 ? (
           <p className="home-context-note">
-            you have no drafted teams applied in <b>{selectedPoolName}</b> yet.
+            You haven’t entered any teams in <b>{selectedPoolName}</b> yet.
           </p>
         ) : null}
+
+        {isAuthenticated ? renderScoreViewToggle() : null}
       </section>
 
       <div className="home-layout">
         <div className="home-scores-left">
           <ScorePanel
-            title="Recent Finals"
+            title="Recent finals"
             games={displayedRecentFinals}
             loading={scoresLoading}
             error={scoresError}
             emptyMessage={
               <>
-                <strong>nothing final to review yet.</strong>
+                <strong>No final scores yet.</strong>
                 <span>{recentFinalsEmptyMessage}</span>
               </>
             }
             trackedEspnSet={trackedEspnSet}
             trackedKeySet={trackedKeySet}
             competitionSlug={activeCompetitionSlug}
-            titleAccessory={isAuthenticated ? renderScoreViewToggle() : undefined}
           />
         </div>
 
-        <section
-          className="home-center home-primary-panel console-panel"
-          style={{
-            border: "1px solid var(--border-color)",
-            borderRadius: 14,
-            background: "var(--surface)",
-            padding: 14,
-            display: "grid",
-            gap: 12,
-            alignContent: "start",
-            minHeight: 360,
-          }}
-          aria-label="My drafts"
-        >
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "start",
-              gap: 12,
-            }}
-          >
-            <div style={{ display: "grid", gap: 4, minWidth: 0 }}>
-              <span className="home-dashboard-kicker">draft center</span>
-              <h2 style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>My Drafts</h2>
-              <p style={{ margin: 0, fontSize: 14, opacity: 0.82 }}>
-                {activeCompetition.shortName} - {homeDraftCountLabel}
-              </p>
+        <section className="home-center home-primary-panel console-panel" aria-labelledby="home-drafts-title">
+          <div className="home-drafts-head">
+            <div>
+              <h2 id="home-drafts-title">My drafts</h2>
+              <p>{homeDraftCountLabel}</p>
             </div>
-            {isAuthenticated === true ? (
+            {isAuthenticated === true && homeDrafts.length > 0 ? (
               <button
                 type="button"
                 onClick={() => void createHomeDraft()}
                 disabled={creatingHomeDraft || homeDraftsLocked}
-                className="native-only-icon-action native-only-icon-action--primary"
-                aria-label={creatingHomeDraft ? "Creating draft" : homeDraftsLocked ? "Drafts locked" : "Create new draft"}
-                title={creatingHomeDraft ? "Creating draft" : homeDraftsLocked ? "Drafts locked" : "Create new draft"}
+                className="ui-btn ui-btn--sm ui-btn--secondary"
               >
-                <span aria-hidden="true" style={{ fontSize: 26, fontWeight: 800, lineHeight: 1 }}>
-                  +
-                </span>
+                {creatingHomeDraft ? "Creating…" : homeDraftsLocked ? "Drafts locked" : "New draft"}
               </button>
             ) : null}
           </div>
@@ -2244,208 +2074,121 @@ export function HomeContent({
           {isAuthenticated !== true ? (
             <UiEmptyState
               as="div"
-              title="log in to view drafts"
-              description="your saved drafts and pool entries will appear here after sign in."
+              title="Log in to see your drafts"
+              description="Your saved drafts and pool entries will show here after you sign in."
             />
           ) : null}
 
           {isAuthenticated === true && homeDraftsLoading && homeDrafts.length === 0 ? (
-            <UiLoadingState
-              title="loading drafts"
-              description="pulling your saved lineups and linked pools."
-            />
+            <UiLoadingState title="Loading drafts" description="Getting your saved drafts and pools." />
           ) : null}
 
           {isAuthenticated === true && !homeDraftsLoading && homeDrafts.length === 0 ? (
-            <UiEmptyState as="div" className="home-empty-state">
-              <strong>start with a saved draft.</strong>
-              <span>build one lineup, then reuse it when you join pools or compare entries.</span>
-              <button
-                type="button"
-                onClick={() => void createHomeDraft()}
-                disabled={creatingHomeDraft || homeDraftsLocked}
-                className="ui-btn ui-btn--md ui-btn--primary"
-              >
-                {creatingHomeDraft ? "creating draft..." : homeDraftsLocked ? "drafts locked" : "create draft"}
-              </button>
-              <Link href={competitionPoolPath} className="ui-btn ui-btn--md ui-btn--secondary">
-                browse pools
-              </Link>
-            </UiEmptyState>
+            homeDraftsLocked ? (
+              <UiEmptyState as="div" className="home-empty-state">
+                <strong>Drafts are closed.</strong>
+                <span>{draftLibraryLockMessage(activeCompetitionSlug)} You can still follow pools and scores.</span>
+                <Link href={competitionPoolPath} className="ui-btn ui-btn--md ui-btn--secondary">
+                  Browse pools
+                </Link>
+              </UiEmptyState>
+            ) : (
+              <UiEmptyState as="div" className="home-empty-state">
+                <strong>Start with a saved draft.</strong>
+                <span>Pick your teams once, then reuse the draft when you join pools.</span>
+                <button
+                  type="button"
+                  onClick={() => void createHomeDraft()}
+                  disabled={creatingHomeDraft}
+                  className="ui-btn ui-btn--md ui-btn--primary"
+                >
+                  {creatingHomeDraft ? "Creating draft…" : "Create draft"}
+                </button>
+                <Link href={competitionPoolPath} className="ui-btn ui-btn--md ui-btn--secondary">
+                  Browse pools
+                </Link>
+              </UiEmptyState>
+            )
           ) : null}
 
           {isAuthenticated === true && !homeDraftsLoading && homeDrafts.length > 0 ? (
-            <div style={{ display: "grid", gap: 10 }}>
+            <div className="home-draft-list">
               {homeDrafts.map((draft) => {
                 const pools = homeDraftPoolsByDraft[draft.id] ?? [];
                 const currentPoints = homeDraftPointsByDraft[draft.id] ?? 0;
                 const expanded = Boolean(expandedDraftPools[draft.id]);
+                const poolsPanelId = `draft-pools-${draft.id}`;
 
                 return (
-                  <article
-                    className="home-draft-card"
-                    key={draft.id}
-                    style={{
-                      border: "1px solid var(--border-color)",
-                      borderRadius: 12,
-                      background: "var(--surface)",
-                      padding: 12,
-                      display: "grid",
-                      gap: 8,
-                    }}
-                  >
-                    <div
-                      className="home-draft-head"
-                      style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}
-                    >
-                      <div className="home-draft-meta" style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, flex: 1 }}>
+                  <article className="home-draft-card" key={draft.id}>
+                    <div className="home-draft-head">
+                      <div className="home-draft-meta">
                         <Link
                           href={competitionPath(`/drafts/${draft.id}`, activeCompetitionSlug)}
                           className="home-draft-link"
-                          style={{
-                            color: "inherit",
-                            fontWeight: 900,
-                            fontSize: 18,
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                          }}
-                          title={`View ${draft.name}`}
                         >
                           {draft.name}
                         </Link>
-                        <UiTooltip content={renamingDraftId === draft.id ? "renaming draft" : "rename this draft"}>
-                          <button
-                            type="button"
-                            onClick={() => void renameHomeDraft(draft)}
-                            disabled={renamingDraftId === draft.id}
-                            aria-label={`Rename ${draft.name}`}
-                            style={{
-                              width: 40,
-                              height: 40,
-                              borderRadius: 8,
-                              border: "1px solid var(--border-color)",
-                              background: "var(--surface)",
-                              cursor: renamingDraftId === draft.id ? "not-allowed" : "pointer",
-                              opacity: renamingDraftId === draft.id ? 0.7 : 1,
-                              display: "inline-flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              flexShrink: 0,
-                            }}
-                          >
-                            <PenIcon />
-                          </button>
-                        </UiTooltip>
-                        <UiTooltip content={deletingDraftId === draft.id ? "deleting draft" : "delete this draft"}>
-                          <button
-                            type="button"
-                            onClick={() => void deleteHomeDraft(draft)}
-                            disabled={deletingDraftId === draft.id}
-                            aria-label={deletingDraftId === draft.id ? `Deleting ${draft.name}` : `Delete ${draft.name}`}
-                            style={{
-                              width: 40,
-                              height: 40,
-                              borderRadius: 8,
-                              border: "1px solid var(--down)",
-                              background: "color-mix(in srgb, var(--down) 14%, transparent)",
-                              color: "var(--down)",
-                              cursor: deletingDraftId === draft.id ? "not-allowed" : "pointer",
-                              opacity: deletingDraftId === draft.id ? 0.7 : 1,
-                              display: "inline-flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              flexShrink: 0,
-                            }}
-                          >
-                            <TrashIcon />
-                          </button>
-                        </UiTooltip>
+                        <button
+                          type="button"
+                          className="home-draft-icon-button"
+                          onClick={() => void renameHomeDraft(draft)}
+                          disabled={renamingDraftId === draft.id}
+                          aria-label={`Rename ${draft.name}`}
+                          title="Rename"
+                        >
+                          <PenIcon />
+                        </button>
+                        <button
+                          type="button"
+                          className="home-draft-icon-button"
+                          data-tone="danger"
+                          onClick={() => void deleteHomeDraft(draft)}
+                          disabled={deletingDraftId === draft.id}
+                          aria-label={deletingDraftId === draft.id ? `Deleting ${draft.name}` : `Delete ${draft.name}`}
+                          title="Delete"
+                        >
+                          <TrashIcon />
+                        </button>
                       </div>
-                      <div className="home-draft-points num" style={{ fontSize: 14, fontWeight: 900, whiteSpace: "nowrap" }}>
-                        {currentPoints} pts
-                      </div>
+                      <span className="home-draft-points num">{currentPoints} pts</span>
                     </div>
 
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: 10,
-                        flexWrap: "wrap",
-                      }}
-                    >
-                      <div style={{ fontSize: 13, fontWeight: 700 }}>pools: <span className="num">({pools.length})</span></div>
+                    <div className="home-draft-sub">
+                      <span>
+                        In {pools.length} {pools.length === 1 ? "pool" : "pools"}
+                      </span>
                       <button
                         type="button"
+                        className="home-draft-toggle"
                         onClick={() => toggleDraftPools(draft.id)}
-                        style={{
-                          border: "none",
-                          background: "transparent",
-                          color: "inherit",
-                          fontWeight: 400,
-                          fontSize: 13,
-                          cursor: "pointer",
-                          padding: 0,
-                        }}
+                        aria-expanded={expanded}
+                        aria-controls={poolsPanelId}
                       >
-                        {expanded ? "Hide Pools ▴" : "Show Pools ▾"}
+                        {expanded ? "Hide pools" : "Show pools"}
                       </button>
                     </div>
 
                     {expanded ? (
-                      <div
-                        style={{
-                          borderTop: "1px solid var(--border-color)",
-                          paddingTop: 10,
-                          display: "grid",
-                          gap: 8,
-                        }}
-                      >
+                      <div className="home-draft-pools" id={poolsPanelId}>
                         {pools.length === 0 ? (
-                          <p className="home-context-note">This draft is not in any pools yet.</p>
+                          <p className="home-context-note">This draft isn’t in any pools yet.</p>
                         ) : (
-                          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                          <div className="home-draft-pool-list">
                             {pools.map((pool) => (
-                              <Link
-                                key={pool.id}
-                                href={competitionPoolPath}
-                                style={{
-                                  color: "inherit",
-                                  textDecoration: "none",
-                                  border: "1px solid var(--border-color)",
-                                  borderRadius: 8,
-                                  background: "var(--surface-muted)",
-                                  padding: "6px 8px",
-                                  display: "inline-flex",
-                                  flexDirection: "column",
-                                  alignItems: "flex-start",
-                                  gap: 2,
-                                  width: "fit-content",
-                                }}
-                                title={`View ${pool.name}`}
-                              >
-                                <span style={{ fontWeight: 700, lineHeight: 1.1 }}>{pool.name}</span>
-                                <span style={{ fontSize: 11, fontWeight: 400, opacity: 0.82, lineHeight: 1.1 }}>
-                                  {formatPlace(pool.place)}
-                                </span>
+                              <Link key={pool.id} href={competitionPoolPath} className="home-draft-pool">
+                                <strong>{pool.name}</strong>
+                                <span>{formatPlace(pool.place)}</span>
                               </Link>
                             ))}
                           </div>
                         )}
-                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                          <Link
-                            href={competitionNewPoolPath}
-                            className="ui-btn ui-btn--sm ui-btn--secondary"
-                          >
-                            Create Pool
+                        <div className="home-draft-actions">
+                          <Link href={competitionNewPoolPath} className="ui-btn ui-btn--sm ui-btn--secondary">
+                            Create pool
                           </Link>
-                          <Link
-                            href={competitionPoolPath}
-                            className="ui-btn ui-btn--sm ui-btn--secondary"
-                          >
-                            Join Pool(s)
+                          <Link href={competitionPoolPath} className="ui-btn ui-btn--sm ui-btn--secondary">
+                            Join a pool
                           </Link>
                         </div>
                       </div>
@@ -2456,25 +2199,8 @@ export function HomeContent({
             </div>
           ) : null}
 
-          {isAuthenticated === true && homeDrafts.length > 0 ? (
-            <button
-              type="button"
-              onClick={() => void createHomeDraft()}
-              disabled={creatingHomeDraft || homeDraftsLocked}
-              className={`ui-btn ui-btn--lg ui-btn--full native-hidden ${homeDraftsLocked ? "ui-btn--ghost" : "ui-btn--primary"}`}
-              style={{
-                fontWeight: 900,
-              }}
-            >
-              {creatingHomeDraft ? "Creating Draft..." : homeDraftsLocked ? "Drafts Locked" : "Create New Draft"}
-            </button>
-          ) : null}
-
           {homeDraftsMessage ? (
-            <UiStatus
-              role="status"
-              aria-live="polite"
-            >
+            <UiStatus role="status" aria-live="polite">
               {homeDraftsMessage}
             </UiStatus>
           ) : null}
@@ -2482,24 +2208,22 @@ export function HomeContent({
 
         <div className="home-scores-right">
           <ScorePanel
-            title="Live / Upcoming"
+            title="Live and upcoming"
             games={displayedLiveAndUpcoming}
             loading={scoresLoading}
             error={scoresError}
             emptyMessage={
               <>
-                <strong>nothing live right now.</strong>
+                <strong>Nothing live right now.</strong>
                 <span>{liveAndUpcomingEmptyMessage}</span>
               </>
             }
             trackedEspnSet={trackedEspnSet}
             trackedKeySet={trackedKeySet}
             competitionSlug={activeCompetitionSlug}
-            titleAccessory={isAuthenticated ? renderScoreViewToggle() : undefined}
           />
         </div>
       </div>
-
     </main>
   );
 }
