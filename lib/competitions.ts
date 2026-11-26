@@ -16,23 +16,23 @@ export const competitions: Competition[] = [
   {
     slug: "march-madness",
     sport: "NCAAB",
-    name: "march madness",
-    shortName: "march madness",
-    description: "draft teams by value, join pools, and follow the full ncaa tournament.",
+    name: "March Madness",
+    shortName: "March Madness",
+    description: "Draft teams by value, join pools, and follow the full NCAA tournament.",
     href: "/",
     status: "live",
-    statusLabel: "open",
+    statusLabel: "Open",
     draftLockIso: "2026-03-19T16:15:00.000Z",
   },
   {
     slug: "world-cup",
-    sport: "soccer",
-    name: "world cup",
-    shortName: "world cup",
-    description: "build a world cup squad and compete through the group stage and knockout rounds.",
+    sport: "Soccer",
+    name: "World Cup",
+    shortName: "World Cup",
+    description: "Build a World Cup squad and compete through the group stage and knockout rounds.",
     href: "/world-cup",
     status: "live",
-    statusLabel: "open",
+    statusLabel: "Open",
     draftLockIso: "2026-06-11T19:00:00.000Z",
   },
 ];
@@ -41,11 +41,11 @@ export const competitions: Competition[] = [
 export const seasonPreview = {
   slug: "college-basketball",
   sport: "NCAAB · season",
-  shortName: "college basketball season",
-  description: "build a 100-point squad and explore season-long college basketball.",
+  shortName: "College basketball season",
+  description: "Build a 100-point squad and explore season-long college basketball.",
   href: "/college-basketball",
   status: "preview",
-  statusLabel: "preview",
+  statusLabel: "Preview",
 } as const;
 
 export const competitionChoices = [...competitions, seasonPreview];

@@ -9,7 +9,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
@@ -30,7 +29,6 @@ import {
 import { canUseLegacyMarchMadnessFallback, isMissingCompetitionSlugColumn } from "../../lib/competitionData";
 import { supabase } from "../../lib/supabaseClient";
 import { useAutoHideOnScroll } from "./useAutoHideOnScroll";
-import { UiTooltip } from "./ui/primitives";
 
 type Pool = { id: string; name: string; created_by: string; competition_slug?: string | null };
 type Theme = "light" | "dark";
@@ -235,12 +233,14 @@ export default function AppTopNav() {
 
   const holdTimerRef = useRef<number | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
-  const activePointerTypeRef = useRef<string | null>(null);
   const scrubIndexRef = useRef<number | null>(null);
   const scrubHapticsActiveRef = useRef(false);
-  const dockRef = useRef<HTMLDivElement | null>(null);
+  const dockRef = useRef<HTMLElement | null>(null);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const drawerCloseRef = useRef<HTMLButtonElement | null>(null);
+  const wasDrawerOpenRef = useRef(false);
   const drawerPanelRef = useRef<HTMLDivElement | null>(null);
-  const sportRailRef = useRef<HTMLElement | null>(null);
+  const sportRailRef = useRef<HTMLDivElement | null>(null);
   const suppressClickRef = useRef(false);
 
   const poolIdFromPath = useMemo(() => {
@@ -663,6 +663,16 @@ export default function AppTopNav() {
     router.refresh();
   }
 
+  // Move focus into the menu when it opens and back to the menu button when it closes.
+  useEffect(() => {
+    if (drawerOpen) {
+      drawerCloseRef.current?.focus();
+    } else if (wasDrawerOpenRef.current) {
+      menuButtonRef.current?.focus({ preventScroll: true });
+    }
+    wasDrawerOpenRef.current = drawerOpen;
+  }, [drawerOpen]);
+
   function openHowItWorksModal() {
     setDrawerOpen(false);
     setHelpOpen(false);
@@ -748,7 +758,7 @@ export default function AppTopNav() {
       isActive: isBracketActive,
     },
     {
-      label: "Leaderboard",
+      label: "Standings",
       href: activePoolBasePath ? `${activePoolBasePath}/leaderboard` : competitionPath("/pools", competitionSlug),
       isActive: isLeaderboardActive,
     },
@@ -762,21 +772,28 @@ export default function AppTopNav() {
   const emphasizedIndex = scrubActive && scrubIndex !== null ? scrubIndex : settledActiveIndex;
   const isChromeHidden = isAutoHidden && !drawerOpen && !helpOpen && !dockExpanded && !scrubActive;
   const isTopBarHidden = isNativeApp ? !isHomeActive && isChromeHidden : isChromeHidden;
-  const isDockCollapsed = isNativeApp && isChromeHidden;
-  const isDockHidden = !isNativeApp && isChromeHidden;
+  // Only show context the competition switcher does not already show.
+  const headerContext = activePool && !isSeasonPreview ? activePool.name : null;
 
-  function handleDockPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.button !== 0 && event.pointerType === "mouse") return;
+  // Press-and-slide across the tab bar is a touch gesture (with haptics in the native app).
+  // Mouse, keyboard and plain taps use the links directly.
+  function handleDockPointerDown(event: ReactPointerEvent<HTMLElement>) {
+    if (event.pointerType === "mouse") return;
 
     activePointerIdRef.current = event.pointerId;
-    activePointerTypeRef.current = event.pointerType;
-    event.currentTarget.setPointerCapture(event.pointerId);
 
     const pointerIndex = pickDockIndex(event.clientX);
     updateScrubIndex(pointerIndex, false);
 
+    const target = event.currentTarget;
+    const pointerId = event.pointerId;
     clearHoldTimer();
     holdTimerRef.current = window.setTimeout(() => {
+      try {
+        target.setPointerCapture(pointerId);
+      } catch {
+        // Pointer already released; the tap falls through to the link.
+      }
       setDockExpanded(true);
       setScrubActive(true);
       scrubHapticsActiveRef.current = true;
@@ -784,7 +801,7 @@ export default function AppTopNav() {
     }, DOCK_HOLD_DELAY_MS);
   }
 
-  function handleDockPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+  function handleDockPointerMove(event: ReactPointerEvent<HTMLElement>) {
     if (activePointerIdRef.current !== event.pointerId) return;
     if (!scrubActive) return;
 
@@ -797,10 +814,7 @@ export default function AppTopNav() {
 
     clearHoldTimer();
 
-    const shouldNavigateFromClick =
-      shouldNavigate && !scrubActive && activePointerTypeRef.current === "mouse";
-
-    if ((scrubActive && shouldNavigate) || shouldNavigateFromClick) {
+    if (scrubActive && shouldNavigate) {
       suppressClickRef.current = true;
       navigateDockItem(scrubIndexRef.current, dockItems);
       window.setTimeout(() => {
@@ -818,178 +832,71 @@ export default function AppTopNav() {
     setScrubIndex(null);
     scrubIndexRef.current = null;
     activePointerIdRef.current = null;
-    activePointerTypeRef.current = null;
   }
-
-  const topBarButtonStyle: CSSProperties = {
-    width: isCompact ? 40 : 44,
-    height: isCompact ? 40 : 44,
-    borderRadius: 9999,
-    border: "1px solid var(--border-color)",
-    background: isNativeApp ? "color-mix(in srgb, var(--surface) 76%, transparent)" : "var(--surface)",
-    boxShadow: isNativeApp ? "var(--top-nav-pill-shadow, none)" : "var(--top-nav-pill-shadow, var(--shadow-sm))",
-    display: "grid",
-    placeItems: "center",
-    padding: 0,
-    color: "var(--foreground)",
-    cursor: "pointer",
-    textDecoration: "none",
-    transform: "var(--top-nav-pill-transform, translateY(0) scale(1))",
-    transition:
-      "transform 140ms ease, box-shadow 160ms ease, border-color 140ms ease, background-color 140ms ease, color 140ms ease",
-  };
 
   return (
     <>
       <header
-        aria-label="App top navigation"
-        className={isNativeApp ? "app-glass-header" : undefined}
-        data-home-active={isNativeApp && isHomeActive}
-        style={{
-          position: "fixed",
-          top: isNativeApp ? 0 : "max(10px, env(safe-area-inset-top))",
-          left: 0,
-          right: 0,
-          zIndex: 1200,
-          padding: isNativeApp
-            ? `calc(env(safe-area-inset-top, 0px) + ${isCompact ? 8 : 10}px) ${isCompact ? 10 : 18}px ${isCompact ? 7 : 9}px`
-            : undefined,
-          paddingInline: isNativeApp ? undefined : isCompact ? 10 : 18,
-          pointerEvents: "none",
-          transform: isTopBarHidden ? "translateY(calc(-100% - 14px))" : "translateY(0)",
-          opacity: isTopBarHidden ? 0.12 : 1,
-          transition:
-            "transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease",
-        }}
+        className="app-header"
+        data-native={isNativeApp}
+        data-hidden={isTopBarHidden}
       >
-        <div
-          className={`${isNativeApp ? "app-glass-header-field" : "page-surface"} app-shell-header-field`}
-          style={{
-            maxWidth: isNativeApp ? 760 : 980,
-            margin: "0 auto",
-            minHeight: isCompact ? 58 : 64,
-            borderRadius: 18,
-            padding: isNativeApp
-              ? isCompact ? "8px 10px" : "9px 12px"
-              : isCompact ? "8px 10px" : "9px 12px",
-            display: "grid",
-            gridTemplateColumns: "auto 1fr auto",
-            alignItems: "center",
-            gap: 8,
-            pointerEvents: "auto",
-            backdropFilter: isNativeApp ? undefined : "blur(12px) saturate(130%)",
-          }}
-        >
-          <UiTooltip content="open app menu" side="bottom">
-            <button
-              className={isNativeApp ? "app-top-nav-pill app-glass-menu-button" : "app-top-nav-pill"}
-              type="button"
-              aria-label="Open app menu"
-              aria-expanded={drawerOpen}
-              onClick={() => setDrawerOpen((open) => !open)}
-              style={topBarButtonStyle}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true" style={{ width: 20, height: 20 }}>
-                <path
-                  d="M5 7.2h14M5 12h14M5 16.8h14"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </button>
-          </UiTooltip>
+        <div className="app-header-inner">
+          <button
+            ref={menuButtonRef}
+            className="app-icon-button"
+            type="button"
+            aria-label="Open menu"
+            aria-expanded={drawerOpen}
+            aria-controls="app-drawer"
+            onClick={() => setDrawerOpen((open) => !open)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </button>
+
+          <Link href={homeHref} aria-label="bracketball home" className="app-header-brand">
+            {/* eslint-disable-next-line @next/next/no-img-element -- small static mark; next/image adds no value here */}
+            <img src="/bracketball-logo-mark.png" alt="" width={84} height={24} />
+          </Link>
+          {headerContext ? <span className="app-header-context">{headerContext}</span> : null}
+
+          <nav className="app-header-nav" aria-label="Main">
+            {dockItems.map((item) => (
+              <Link key={item.key} href={item.href} aria-current={item.isActive ? "page" : undefined}>
+                {item.label}
+              </Link>
+            ))}
+          </nav>
 
           <Link
-            href={homeHref}
-            aria-label="Go to bracketball home"
-            className={`${isNativeApp ? "app-glass-header-logo" : ""} app-shell-brand`}
-            style={{
-              justifySelf: "center",
-              minWidth: isNativeApp ? 96 : 120,
-              minHeight: isNativeApp ? (isCompact ? 38 : 40) : (isCompact ? 40 : 44),
-            }}
+            className="app-icon-button app-avatar-button"
+            href="/profile"
+            aria-label="Profile"
+            aria-current={isProfileActive ? "page" : undefined}
           >
-            <img
-              src="/bracketball-logo-mark.png"
-              alt="bracketball"
-              style={{
-                width: isCompact ? 102 : 114,
-                height: "auto",
-                objectFit: "contain",
-                filter: "var(--logo-filter)",
-              }}
-            />
-            <span className="app-shell-brand-copy" aria-hidden="true">
-              <strong>bracketball</strong>
-              <span>
-                {isSeasonPreview ? "college basketball / season preview" : activePool ? `${competition.shortName} / ${activePool.name}` : `${competition.shortName} / dashboard`}
-              </span>
-            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element -- avatar URLs come from arbitrary hosts */}
+            <img src={resolvedAvatarUrl} alt="" width={40} height={40} />
           </Link>
-
-          <UiTooltip content="open profile" side="bottom">
-            <Link
-              className="app-top-nav-pill"
-              href="/profile"
-              aria-label="Open profile"
-              aria-current={isProfileActive ? "page" : undefined}
-              data-active={isProfileActive}
-              style={topBarButtonStyle}
-            >
-              <img
-                src={resolvedAvatarUrl}
-                alt="Profile"
-                width={isCompact ? 40 : 44}
-                height={isCompact ? 40 : 44}
-                style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }}
-              />
-            </Link>
-          </UiTooltip>
         </div>
-      </header>
 
-      {isHomeActive ? (
-        <div
-          className={isNativeApp ? "app-sport-rail-wrap" : "web-sport-rail-wrap"}
-          style={{
-            position: "fixed",
-            top: isNativeApp
-              ? `calc(env(safe-area-inset-top, 0px) + ${isCompact ? 88 : 96}px)`
-              : `calc(max(10px, env(safe-area-inset-top)) + ${isCompact ? 88 : 96}px)`,
-            left: 0,
-            right: 0,
-            zIndex: 1190,
-            paddingInline: isCompact ? 10 : 18,
-            pointerEvents: "none",
-            transform: isTopBarHidden ? "translateY(calc(-100% - 18px))" : "translateY(0)",
-            opacity: isTopBarHidden ? 0 : 1,
-            transition:
-              "transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease",
-          }}
-        >
-          <nav
-            ref={isNativeApp ? sportRailRef : undefined}
-            className={isNativeApp ? "app-sport-rail-field" : "web-sport-rail-field"}
-            aria-label="Sports"
-          >
-            <div className={isNativeApp ? "app-sport-rail" : "web-sport-rail"}>
+        {isHomeActive ? (
+          <nav className="app-rail" aria-label="Competitions">
+            <div className="app-rail-inner" ref={sportRailRef}>
               {competitionChoices.map((sportCompetition) => {
-                const isSelected = isSeasonPreview ? sportCompetition.slug === seasonPreview.slug : sportCompetition.slug === competitionSlug;
+                const isSelected = isSeasonPreview
+                  ? sportCompetition.slug === seasonPreview.slug
+                  : sportCompetition.slug === competitionSlug;
                 const sportHref =
-                  sportCompetition.slug === "march-madness"
-                    ? "/?competition=march-madness"
-                    : sportCompetition.href;
+                  sportCompetition.slug === "march-madness" ? "/?competition=march-madness" : sportCompetition.href;
 
                 return (
                   <Link
                     key={sportCompetition.slug}
                     href={sportHref}
                     data-sport-slug={sportCompetition.slug}
-                    data-active={isSelected}
                     aria-current={isSelected ? "page" : undefined}
-                    className={isNativeApp ? "app-sport-rail-link" : "web-sport-rail-link"}
                     onClick={() => {
                       if (sportCompetition.slug !== "college-basketball") {
                         setStoredCompetitionSlug(sportCompetition.slug);
@@ -997,353 +904,190 @@ export default function AppTopNav() {
                       }
                     }}
                   >
-                    <span>{sportCompetition.sport}</span>
-                    <strong>{sportCompetition.slug === "college-basketball" ? "college season" : sportCompetition.shortName}</strong>
+                    {sportCompetition.slug === "college-basketball" ? "College season" : sportCompetition.shortName}
                   </Link>
                 );
               })}
             </div>
           </nav>
-        </div>
-      ) : null}
+        ) : null}
+      </header>
 
-      <div
+      <nav
         ref={dockRef}
-        className="app-dock-bar"
-        data-collapsed={isDockCollapsed}
-        role="tablist"
-        aria-label="Main navigation"
+        className="app-tabbar"
+        data-native={isNativeApp}
+        aria-label="Main"
         onPointerDown={handleDockPointerDown}
         onPointerMove={handleDockPointerMove}
         onPointerUp={(event) => stopScrub(event.pointerId, true)}
         onPointerCancel={(event) => stopScrub(event.pointerId, false)}
-        style={{
-          position: "fixed",
-          left: "max(10px, env(safe-area-inset-left))",
-          right: "max(10px, env(safe-area-inset-right))",
-          bottom: "max(10px, env(safe-area-inset-bottom))",
-          zIndex: 1250,
-          display: "grid",
-          gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
-          gap: isDockCollapsed ? 1 : isCompact ? 4 : 6,
-          maxWidth: isDockCollapsed ? 270 : 720,
-          marginInline: "auto",
-          border: "1px solid var(--border-color)",
-          borderRadius: 999,
-          padding: isDockCollapsed ? "3px 5px" : isCompact ? "7px 8px" : "8px 9px",
-          background: "var(--surface-glass)",
-          boxShadow: dockExpanded ? "var(--shadow-lg)" : "var(--shadow-md)",
-          backdropFilter: "blur(14px) saturate(145%)",
-          transform: isDockHidden
-            ? "translateY(108%) scale(1)"
-            : `translateY(0) scale(${dockExpanded ? 1.04 : isDockCollapsed ? 0.9 : 1})`,
-          opacity: isDockHidden ? 0.08 : isDockCollapsed ? 0.86 : 1,
-          transition:
-            "transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease, box-shadow 180ms ease, max-width 220ms ease, padding 180ms ease",
-          touchAction: "none",
-          userSelect: "none",
-          pointerEvents: isDockHidden ? "none" : "auto",
-        }}
       >
         {dockItems.map((item, index) => {
-          const distanceFromEmphasis = Math.abs(index - emphasizedIndex);
-          const shouldMagnify = scrubActive || dockExpanded;
-          const scale = !shouldMagnify
-            ? item.isActive
-              ? 1.06
-              : 1
-            : distanceFromEmphasis === 0
-              ? 1.22
-              : distanceFromEmphasis === 1
-                ? 1.1
-                : 0.98;
-
           const isCurrent = scrubActive ? index === emphasizedIndex : item.isActive;
-          const buttonScale = isDockCollapsed ? (isCurrent ? 1.08 : 1) : scale;
-
           return (
-            <button
-              className="app-dock-pill"
+            <Link
               key={item.key}
-              type="button"
-              role="tab"
-              data-active={item.isActive}
-              aria-label={item.label}
-              aria-selected={isCurrent}
+              href={item.href}
+              data-active={isCurrent}
               aria-current={item.isActive ? "page" : undefined}
               onClick={(event) => {
-                if (suppressClickRef.current || scrubActive) {
-                event.preventDefault();
-                  return;
-                }
-
-                navigateDockItem(index, dockItems);
-              }}
-              style={{
-                border: "none",
-                borderRadius: 999,
-                padding: isDockCollapsed ? "5px 3px" : isCompact ? "8px 4px 7px" : "9px 6px 8px",
-                minHeight: isDockCollapsed ? 29 : isCompact ? 58 : 62,
-                background: isCurrent ? "var(--surface)" : "transparent",
-                boxShadow: `var(--dock-pill-hover-shadow, ${isCurrent ? "var(--shadow-sm)" : "none"})`,
-                color: isCurrent ? "var(--focus-ring)" : "var(--foreground)",
-                cursor: "pointer",
-                display: "grid",
-                placeItems: "center",
-                gap: isDockCollapsed ? 0 : 3,
-                transform: `translateY(${isCurrent && !isDockCollapsed ? -4 : 0}px) scale(calc(${buttonScale} * var(--dock-pill-hover-scale, 1)))`,
-                transition:
-                  "transform 130ms ease, color 120ms ease, background-color 120ms ease, box-shadow 130ms ease, min-height 180ms ease, padding 180ms ease",
+                if (suppressClickRef.current || scrubActive) event.preventDefault();
               }}
             >
-              <item.Icon className="app-shell-dock-icon" />
-              <span
-                style={{
-                  display: isDockCollapsed ? "none" : undefined,
-                  fontSize: isCompact ? 10 : 11,
-                  fontWeight: 800,
-                  letterSpacing: 0,
-                  lineHeight: 1,
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {item.label}
-              </span>
-            </button>
+              <item.Icon />
+              <span>{item.label}</span>
+            </Link>
           );
         })}
-      </div>
+      </nav>
 
       {drawerOpen ? (
-        <div
-          role="presentation"
-          onClick={() => setDrawerOpen(false)}
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 1300,
-            background: isNativeApp ? "rgba(4, 10, 22, 0.08)" : "rgba(4, 10, 22, 0.44)",
-            backdropFilter: isNativeApp ? undefined : "blur(2px)",
-            display: "flex",
-            justifyContent: isNativeApp ? "flex-end" : "flex-start",
-            alignItems: isNativeApp ? "flex-start" : undefined,
-            padding: isNativeApp
-              ? `calc(env(safe-area-inset-top, 0px) + ${isCompact ? 62 : 70}px) ${isCompact ? 10 : 18}px max(16px, env(safe-area-inset-bottom))`
-              : undefined,
-          }}
-        >
+        <div role="presentation" className="app-drawer-backdrop" onClick={() => setDrawerOpen(false)}>
           <aside
+            id="app-drawer"
             ref={drawerPanelRef}
             role="dialog"
             aria-modal="true"
-            aria-label="App menu"
+            aria-labelledby="app-drawer-title"
+            className="app-drawer"
             onClick={(event) => event.stopPropagation()}
-            className={isNativeApp ? "app-menu-popover" : "page-surface"}
-            style={{
-              width: "min(360px, calc(100vw - 20px))",
-              minHeight: isNativeApp ? undefined : "100%",
-              maxHeight: isNativeApp ? `calc(100dvh - env(safe-area-inset-top, 0px) - ${isCompact ? 86 : 96}px)` : undefined,
-              borderRadius: isNativeApp ? 12 : 0,
-              borderTop: isNativeApp ? undefined : "none",
-              borderBottom: isNativeApp ? undefined : "none",
-              borderLeft: isNativeApp ? undefined : "none",
-              padding: isNativeApp ? "12px" : "16px 14px max(24px, env(safe-area-inset-bottom))",
-              display: "grid",
-              gap: isNativeApp ? 12 : 14,
-              overflowY: "auto",
-            }}
           >
-            <div className="app-menu-header">
-              <div className="app-menu-title-group">
-                <strong>Menu</strong>
-                <span>
-                  {activePool
-                    ? `Active pool: ${activePool.name}`
-                    : "Select a pool to unlock bracket + leaderboard"}
-                </span>
+            <div className="app-drawer-header">
+              <div>
+                <h2 id="app-drawer-title">Menu</h2>
+                <p>{activePool ? `Active pool: ${activePool.name}` : "No pool selected"}</p>
               </div>
               <button
-                className="app-top-nav-pill"
+                ref={drawerCloseRef}
+                className="app-icon-button"
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="Close menu"
-                style={{
-                  ...topBarButtonStyle,
-                  width: 40,
-                  height: 40,
-                }}
               >
-                <svg viewBox="0 0 24 24" aria-hidden="true" style={{ width: 16, height: 16 }}>
-                  <path
-                    d="m6.7 6.7 10.6 10.6M17.3 6.7 6.7 17.3"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                  />
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m6.5 6.5 11 11m0-11-11 11" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
                 </svg>
               </button>
             </div>
 
-            <section className="app-menu-section" aria-label="Primary navigation">
-              <h2>Navigate</h2>
+            <section className="app-drawer-section" aria-labelledby="app-drawer-navigate">
+              <h3 id="app-drawer-navigate">Navigate</h3>
               {primaryMenuItems.map((item) => (
                 <Link
                   key={item.label}
                   href={item.href}
                   onClick={() => setDrawerOpen(false)}
-                  className="app-menu-action"
-                  data-active={item.isActive}
+                  className="app-drawer-item"
                   aria-current={item.isActive ? "page" : undefined}
                 >
-                  <span>{item.label}</span>
+                  {item.label}
                 </Link>
               ))}
               {activePoolId && activePool?.created_by === userId ? (
                 <Link
                   href={`/pool/${activePoolId}/admin`}
                   onClick={() => setDrawerOpen(false)}
-                  className="app-menu-action"
-                  data-active={isAdminActive}
+                  className="app-drawer-item"
                   aria-current={isAdminActive ? "page" : undefined}
                 >
-                  <span>Admin</span>
+                  Pool admin
                 </Link>
               ) : null}
             </section>
 
-            <section className="app-menu-section" aria-label="Account options">
-              <h2>Account</h2>
+            <section className="app-drawer-section" aria-labelledby="app-drawer-account">
+              <h3 id="app-drawer-account">Account</h3>
               <Link
                 href="/profile"
                 onClick={() => setDrawerOpen(false)}
-                className="app-menu-action"
-                data-active={isProfileActive}
+                className="app-drawer-item"
                 aria-current={isProfileActive ? "page" : undefined}
               >
-                {isNativeApp ? (
-                  <img
-                    src={resolvedAvatarUrl}
-                    alt=""
-                    width={26}
-                    height={26}
-                  />
-                ) : null}
-                <span>Profile</span>
+                {/* eslint-disable-next-line @next/next/no-img-element -- avatar URLs come from arbitrary hosts */}
+                <img src={resolvedAvatarUrl} alt="" width={24} height={24} />
+                Profile
               </Link>
-              <button type="button" onClick={signOut} className="app-menu-action">
-                <span>Log Out</span>
+              <button type="button" onClick={signOut} className="app-drawer-item">
+                Log out
               </button>
             </section>
 
-            <section className="app-menu-section" aria-label="Help and support">
-              <h2>Support</h2>
+            <section className="app-drawer-section" aria-labelledby="app-drawer-support">
+              <h3 id="app-drawer-support">Support</h3>
+              <button type="button" onClick={openHowItWorksModal} className="app-drawer-item">
+                How it works
+              </button>
               <button
                 type="button"
                 onClick={() => {
                   setDrawerOpen(false);
                   setHelpOpen(true);
                 }}
-                className="app-menu-action"
+                className="app-drawer-item"
               >
-                <span>Help Center</span>
+                Help
               </button>
-              <button type="button" onClick={openHowItWorksModal} className="app-menu-action">
-                <span>How It Works</span>
-              </button>
-              <a href="mailto:mack@bracketball.io" className="app-menu-action">
-                <span>Contact Support</span>
+              <a href="mailto:mack@bracketball.io" className="app-drawer-item">
+                Contact support
               </a>
             </section>
 
-            <section className="app-menu-section" aria-label="Legal links">
-              <h2>Legal</h2>
+            <section className="app-drawer-section" aria-labelledby="app-drawer-legal">
+              <h3 id="app-drawer-legal">Legal</h3>
               <Link
                 href="/terms"
                 onClick={() => setDrawerOpen(false)}
-                className="app-menu-action"
-                data-active={isTermsActive}
+                className="app-drawer-item"
                 aria-current={isTermsActive ? "page" : undefined}
               >
-                <span>Terms of Service</span>
+                Terms of service
               </Link>
               <Link
                 href="/privacy"
                 onClick={() => setDrawerOpen(false)}
-                className="app-menu-action"
-                data-active={isPrivacyActive}
+                className="app-drawer-item"
                 aria-current={isPrivacyActive ? "page" : undefined}
               >
-                <span>Privacy Policy</span>
+                Privacy policy
               </Link>
             </section>
 
-            <section
-              aria-label="Theme toggle"
-              className="app-menu-theme"
+            <button
+              type="button"
+              role="switch"
+              aria-checked={theme === "dark"}
+              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              className="app-drawer-item app-drawer-theme"
             >
-              <div className="app-menu-theme-copy">
-                <strong>Dark Mode</strong>
-                <span>
-                  Toggle app appearance
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-                role="switch"
-                aria-checked={theme === "dark"}
-                className="app-menu-switch"
-              >
-                <span />
-              </button>
-            </section>
+              Dark mode
+              <span className="app-switch-track" aria-hidden="true" />
+            </button>
           </aside>
         </div>
       ) : null}
 
       {helpOpen ? (
-        <div
-          role="presentation"
-          onClick={() => setHelpOpen(false)}
-          className="app-modal-backdrop app-top-nav-help-backdrop"
-        >
+        <div role="presentation" onClick={() => setHelpOpen(false)} className="app-modal-backdrop app-help-backdrop">
           <section
             role="dialog"
             aria-modal="true"
-            aria-label="Help"
+            aria-labelledby="app-help-title"
             onClick={(event) => event.stopPropagation()}
             className="app-modal"
           >
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 8,
-              }}
-            >
-              <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>Help & Support</h2>
-              <button
-                type="button"
-                onClick={() => setHelpOpen(false)}
-                className="ui-btn ui-btn--sm ui-btn--ghost"
-              >
+            <div className="app-help-header">
+              <h2 id="app-help-title">Help and support</h2>
+              <button type="button" onClick={() => setHelpOpen(false)} className="ui-btn ui-btn--sm ui-btn--ghost">
                 Close
               </button>
             </div>
-
             <p className="app-modal-copy">
-              For now, please send all questions, bug reports, and support requests to{" "}
-              <a href="mailto:mack@bracketball.io" style={{ fontWeight: 800, color: "var(--foreground)" }}>
-                mack@bracketball.io
-              </a>
-              . Including your pool name, device, and a screenshot helps us resolve issues faster.
+              Send questions, bug reports and support requests to{" "}
+              <a href="mailto:mack@bracketball.io">mack@bracketball.io</a>. Include your pool name, device and a
+              screenshot so we can help faster.
             </p>
-
-            <p className="app-modal-copy">
-              A full help center with FAQs and troubleshooting guides is on the roadmap.
-            </p>
+            <p className="app-modal-copy">A full help center with FAQs and troubleshooting guides is coming.</p>
           </section>
         </div>
       ) : null}
