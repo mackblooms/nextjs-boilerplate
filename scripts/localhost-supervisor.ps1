@@ -35,9 +35,7 @@ function Test-LocalPort {
 
 function Stop-OwnedServer {
   if ($null -ne $server -and -not $server.HasExited) {
-    # Next's CLI starts a worker; terminate only the process tree we launched.
-    & "$env:SystemRoot\System32\taskkill.exe" /PID $server.Id /T /F | Out-Null
-    $server.WaitForExit(10000) | Out-Null
+    Stop-LocalhostProcessTree $server
   }
 }
 
@@ -66,7 +64,7 @@ try {
           }
         }
         $server = Start-Process -FilePath $NodePath `
-          -ArgumentList @("`"$nextCli`"", "dev", "--hostname", "127.0.0.1", "--port", "3000") `
+          -ArgumentList @("`"$nextCli`"", "dev", "--webpack", "--hostname", "127.0.0.1", "--port", "3000") `
           -WorkingDirectory $repoRoot -WindowStyle Hidden -PassThru `
           -RedirectStandardOutput (Join-Path $runtimeDir "next.out.log") `
           -RedirectStandardError (Join-Path $runtimeDir "next.err.log")
@@ -87,9 +85,12 @@ try {
         # Give initial compilation time; require three failures before restarting.
         if (($now - $startedAt).TotalSeconds -lt 180 -or ($now - $lastProbe).TotalSeconds -lt 30) { continue }
         $lastProbe = $now
+        $statusCode = $null
         try {
-          $response = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:3000/cbb/player-projections" -TimeoutSec 20
-          if ($response.StatusCode -ne 200) { throw "HTTP $($response.StatusCode)" }
+          foreach ($path in @('/cbb/player-projections', '/api/admin/cbb-player-projections', '/api/admin/cbb-player-projection-research')) {
+            $statusCode = Get-LocalhostPageStatus -Path $path
+            if ($statusCode -ne 200) { throw "$path returned HTTP $statusCode" }
+          }
           $failures = 0
         } catch {
           $failures++
@@ -98,6 +99,13 @@ try {
         if ($failures -ge 3) {
           Write-SupervisorLog "Restarting unresponsive Next process tree (PID $($server.Id))."
           Stop-OwnedServer
+          if ($statusCode -eq 404 -and -not (Test-LocalPort)) {
+            if (Reset-LocalhostDevCache $repoRoot) {
+              Write-SupervisorLog "Preserved stale dev cache in .localhost/next-dev-recovery; rebuilding missing routes."
+            } else {
+              Write-SupervisorLog "Skipped cache recovery: cache is absent or a previous recovery backup already exists."
+            }
+          }
           break
         }
       }

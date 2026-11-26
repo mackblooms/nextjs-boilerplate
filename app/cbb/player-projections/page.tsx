@@ -150,6 +150,7 @@ export default function CbbPlayerProjectionsPage() {
   const [researchPayload, setResearchPayload] = useState<CbbResearchPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [errorTitle, setErrorTitle] = useState("projection data unavailable");
   const [applyError, setApplyError] = useState("");
   const [applyMessage, setApplyMessage] = useState("");
   const [applying, setApplying] = useState(false);
@@ -183,6 +184,7 @@ export default function CbbPlayerProjectionsPage() {
       const token = session?.access_token;
       if ((sessionErr || !token) && !localDev) {
         if (!canceled) {
+          setErrorTitle("admin access required");
           setError("Please log in with a site admin account to view player projections.");
           setLoading(false);
         }
@@ -193,8 +195,8 @@ export default function CbbPlayerProjectionsPage() {
 
       const headers = token ? { authorization: `Bearer ${token}` } : undefined;
       const [res, researchRes] = await Promise.all([
-        fetch("/api/admin/cbb-player-projections", { headers }).catch(() => null),
-        fetch("/api/admin/cbb-player-projection-research", { headers }).catch(() => null),
+        fetch("/api/admin/cbb-player-projections", { headers, cache: "no-store" }).catch(() => null),
+        fetch("/api/admin/cbb-player-projection-research", { headers, cache: "no-store" }).catch(() => null),
       ]);
 
       if (!res || !researchRes) {
@@ -206,13 +208,19 @@ export default function CbbPlayerProjectionsPage() {
       }
 
       if (!res.ok || !researchRes.ok) {
-      const message =
-          res.status === 403 || researchRes.status === 403
+        const needsLogin = res.status === 401 || researchRes.status === 401;
+        const forbidden = res.status === 403 || researchRes.status === 403;
+        const requiresAdmin = needsLogin || forbidden;
+        const message =
+          needsLogin
+            ? "Please log in with a site admin account to view player projections."
+            : forbidden
             ? signedInUserId
               ? `Not authorized. Add this user id to POOL_SITE_ADMIN_USER_IDS in .env.local: ${signedInUserId}`
               : "Not authorized. Only site admins can view this workspace."
             : "Could not load player projections.";
         if (!canceled) {
+          setErrorTitle(requiresAdmin ? "admin access required" : "projection data unavailable");
           setError(message);
           setLoading(false);
         }
@@ -228,7 +236,13 @@ export default function CbbPlayerProjectionsPage() {
       }
     }
 
-    void load();
+    void load().catch(() => {
+      if (!canceled) {
+        setErrorTitle("projection data unavailable");
+        setError("Could not load player projections. Please try again.");
+        setLoading(false);
+      }
+    });
 
     return () => {
       canceled = true;
@@ -367,7 +381,11 @@ export default function CbbPlayerProjectionsPage() {
   if (error) {
     return (
       <main className="page-shell cbb-projections-shell">
-        <UiErrorState title="admin access required" description={error} />
+        <UiErrorState
+          title={errorTitle}
+          description={error}
+          actions={<UiButton onClick={() => window.location.reload()}>Retry</UiButton>}
+        />
       </main>
     );
   }

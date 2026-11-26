@@ -1,56 +1,86 @@
 @import "tailwindcss";
 
+/* ==========================================================================
+   Design tokens — the only source of color, type, spacing, radius, shadow
+   and motion values. See CLAUDE.md. Light is the base theme; dark overrides
+   only color tokens. Theme is set on <html data-theme> before first paint
+   (see app/layout.tsx); the media query is the no-JS fallback.
+   ========================================================================== */
+
 :root {
-  color-scheme: dark;
-  --background: oklch(0.16 0.012 250);
-  --foreground: oklch(0.96 0.012 250);
-  --muted-foreground: oklch(0.74 0.018 250);
+  color-scheme: light;
+
+  /* ---- Color: neutrals ---- */
+  --background: oklch(0.972 0.004 250);
+  --foreground: oklch(0.21 0.015 255);
+  --muted-foreground: oklch(0.48 0.016 255);
+  --border-color: oklch(0.9 0.006 255);
+  --border-strong: oklch(0.82 0.008 255);
+  --surface: oklch(1 0 0);
+  --surface-muted: oklch(0.958 0.005 255);
+  --surface-elevated: oklch(1 0 0);
+  --surface-2: oklch(0.958 0.005 255);
+  --inset: oklch(0.958 0.005 255);
+  --surface-glass: var(--surface);
   --logo-filter: none;
-  --border-color: oklch(0.34 0.018 250);
-  --surface: oklch(0.21 0.014 250);
-  --surface-muted: oklch(0.135 0.012 250);
-  --surface-elevated: oklch(0.25 0.016 250);
-  --surface-2: oklch(0.25 0.016 250);
-  --inset: oklch(0.135 0.012 250);
-  --primary: oklch(0.85 0.2 148);
-  --primary-foreground: oklch(0.13 0.018 148);
-  --live: oklch(0.72 0.2 28);
-  --up: oklch(0.85 0.2 148);
-  --down: oklch(0.66 0.19 22);
-  --ring: oklch(0.85 0.2 148);
-  --highlight: color-mix(in srgb, var(--primary) 14%, transparent);
-  --highlight-border: color-mix(in srgb, var(--primary) 42%, var(--border-color));
-  --success-bg: color-mix(in srgb, var(--primary) 13%, var(--surface));
-  --success-border: color-mix(in srgb, var(--primary) 52%, var(--border-color));
-  --danger-bg: color-mix(in srgb, var(--down) 14%, var(--surface));
-  --warning-bg: color-mix(in srgb, oklch(0.82 0.16 78) 15%, var(--surface));
-  --warning-border: color-mix(in srgb, oklch(0.82 0.16 78) 48%, var(--border-color));
-  --surface-glass: color-mix(in srgb, var(--surface) 84%, transparent);
-  --focus-ring: var(--ring);
-  --shadow-sm: 0 10px 26px color-mix(in srgb, black 28%, transparent);
-  --shadow-md: 0 18px 42px color-mix(in srgb, black 36%, transparent);
-  --shadow-lg: 0 28px 70px color-mix(in srgb, black 46%, transparent);
   --bracket-connector: var(--foreground);
-  --tier-diamond: oklch(0.86 0.16 195);
-  --tier-gold: oklch(0.84 0.17 82);
-  --tier-silver: oklch(0.78 0.025 250);
-  --tier-bronze: oklch(0.72 0.12 54);
-  --tier-value: oklch(0.82 0.18 148);
-  --tier-sleeper: oklch(0.74 0.15 285);
-  --tier-longshot: oklch(0.72 0.17 330);
-  --tier-moonshot: oklch(0.69 0.18 25);
 
-  /* design system */
-  --color-bg: var(--background);
-  --color-fg: var(--foreground);
-  --color-border: var(--border-color);
-  --color-surface: var(--surface);
-  --color-surface-muted: var(--surface-muted);
-  --color-surface-raised: var(--surface-elevated);
-  --color-accent: var(--primary);
-  --color-danger: var(--down);
-  --color-success: var(--up);
+  /* ---- Color: the one accent ---- */
+  --primary: oklch(0.53 0.14 152);
+  --primary-hover: oklch(0.48 0.13 152);
+  --primary-foreground: oklch(1 0 0);
+  --ring: oklch(0.53 0.14 152);
+  --focus-ring: var(--ring);
 
+  /* ---- Color: semantic (state only, never decoration) ---- */
+  --up: var(--primary);
+  --down: oklch(0.55 0.19 27);
+  --live: oklch(0.55 0.19 27);
+  --warning: oklch(0.54 0.12 70);
+  --highlight: color-mix(in oklch, var(--primary) 10%, var(--surface));
+  --highlight-border: color-mix(in oklch, var(--primary) 40%, var(--border-color));
+  --success-bg: color-mix(in oklch, var(--primary) 10%, var(--surface));
+  --success-border: color-mix(in oklch, var(--primary) 45%, var(--border-color));
+  --danger-bg: color-mix(in oklch, var(--down) 9%, var(--surface));
+  --danger-border: color-mix(in oklch, var(--down) 40%, var(--border-color));
+  --warning-bg: color-mix(in oklch, var(--warning) 10%, var(--surface));
+  --warning-border: color-mix(in oklch, var(--warning) 45%, var(--border-color));
+
+  /* ---- Color: draft tiers (data encoding, AA as text on surface) ---- */
+  --tier-diamond: oklch(0.52 0.1 215);
+  --tier-gold: oklch(0.55 0.12 80);
+  --tier-silver: oklch(0.5 0.02 255);
+  --tier-bronze: oklch(0.52 0.11 50);
+  --tier-value: oklch(0.52 0.13 152);
+  --tier-sleeper: oklch(0.5 0.15 285);
+  --tier-longshot: oklch(0.52 0.17 335);
+  --tier-moonshot: oklch(0.53 0.18 25);
+
+  /* ---- Shadow: overlays only (menus, modals, toasts) ---- */
+  --shadow-sm: 0 1px 2px oklch(0.2 0.02 255 / 0.06);
+  --shadow-md: 0 4px 12px oklch(0.2 0.02 255 / 0.08);
+  --shadow-lg: 0 12px 32px oklch(0.2 0.02 255 / 0.14);
+
+  /* ---- Type ---- */
+  --font-sans: var(--font-app-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-brand-display), var(--font-app-sans), sans-serif;
+  --text-xs: 0.75rem;   /* 12 — meta, labels */
+  --text-sm: 0.875rem;  /* 14 — secondary text, table cells */
+  --text-md: 1rem;      /* 16 — body */
+  --text-lg: 1.125rem;  /* 18 — section titles */
+  --text-xl: 1.25rem;   /* 20 — card titles */
+  --text-2xl: 1.5rem;   /* 24 — page titles (mobile) */
+  --text-3xl: 2rem;     /* 32 — page titles */
+  --text-4xl: 2.5rem;   /* 40 — display numbers */
+  --leading-tight: 1.15;
+  --leading-normal: 1.4;
+  --leading-relaxed: 1.55;
+  --weight-regular: 400;
+  --weight-medium: 600;
+  --weight-bold: 700;
+  --weight-black: 800;
+
+  /* ---- Space: 4px grid ---- */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -60,56 +90,125 @@
   --space-8: 32px;
   --space-10: 40px;
   --space-12: 48px;
+  --space-16: 64px;
 
-  --text-xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-md: 1rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.35rem;
-  --text-2xl: 1.75rem;
-  --text-3xl: 2.25rem;
-  --leading-tight: 1.12;
-  --leading-normal: 1.35;
-  --leading-relaxed: 1.5;
-  --weight-medium: 650;
-  --weight-bold: 800;
-  --weight-black: 900;
-
+  /* ---- Radius: 8 for controls, 12 for sections ---- */
   --radius-sm: 8px;
-  --radius-md: 10px;
+  --radius-md: 8px;
   --radius-lg: 12px;
-  --radius-xl: 14px;
-  --radius-2xl: 16px;
+  --radius-xl: 12px;
+  --radius-2xl: 12px;
   --radius-pill: 999px;
 
   --elevation-sm: var(--shadow-sm);
   --elevation-md: var(--shadow-md);
   --elevation-lg: var(--shadow-lg);
 
-  --control-height-sm: 36px;
-  --control-height-md: 42px;
-  --control-height-lg: 46px;
-  --control-padding-x: var(--space-3);
-  --control-padding-y: 10px;
+  /* ---- Motion: 150–300ms, ease-out, transform/opacity only ---- */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 300ms;
+  --motion-fast: var(--duration-fast) var(--ease-out);
+  --motion-base: var(--duration-base) var(--ease-out);
 
+  /* ---- Controls & layout ---- */
+  --control-height-sm: 36px;
+  --control-height-md: 44px;
+  --control-height-lg: 48px;
+  --control-padding-x: var(--space-4);
+  --control-padding-y: 10px;
   --page-max-sm: 760px;
   --page-max-md: 960px;
   --page-max-lg: 1180px;
-  --page-gutter: clamp(10px, 2vw, var(--space-6));
-  --page-block: clamp(26px, 4vw, 58px);
-  --page-panel-padding: clamp(var(--space-3), 2.8vw, 18px);
-  --motion-fast: 140ms ease;
-  --motion-base: 180ms ease;
+  --page-gutter: clamp(var(--space-4), 3vw, var(--space-6));
+  --page-block: clamp(var(--space-6), 4vw, var(--space-12));
+  --page-panel-padding: clamp(var(--space-4), 2.5vw, var(--space-6));
+
+  /* ---- Aliases (design-system names) ---- */
+  --color-bg: var(--background);
+  --color-fg: var(--foreground);
+  --color-border: var(--border-color);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-raised: var(--surface-elevated);
+  --color-accent: var(--primary);
+  --color-danger: var(--down);
+  --color-success: var(--up);
 }
 
-:root[data-theme="light"],
+/* Dark color tokens. Duplicated once for the no-JS system-preference fallback. */
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --background: oklch(0.17 0.006 255);
+  --foreground: oklch(0.96 0.006 255);
+  --muted-foreground: oklch(0.72 0.014 255);
+  --border-color: oklch(0.3 0.01 255);
+  --border-strong: oklch(0.38 0.012 255);
+  --surface: oklch(0.215 0.008 255);
+  --surface-muted: oklch(0.19 0.007 255);
+  --surface-elevated: oklch(0.25 0.009 255);
+  --surface-2: oklch(0.25 0.009 255);
+  --inset: oklch(0.19 0.007 255);
+  --logo-filter: invert(1);
+  --primary: oklch(0.84 0.19 150);
+  --primary-hover: oklch(0.88 0.17 150);
+  --primary-foreground: oklch(0.18 0.03 150);
+  --ring: oklch(0.84 0.19 150);
+  --down: oklch(0.7 0.18 25);
+  --live: oklch(0.7 0.18 25);
+  --warning: oklch(0.82 0.14 80);
+  --highlight: color-mix(in oklch, var(--primary) 12%, var(--surface));
+  --danger-bg: color-mix(in oklch, var(--down) 14%, var(--surface));
+  --warning-bg: color-mix(in oklch, var(--warning) 12%, var(--surface));
+  --tier-diamond: oklch(0.84 0.12 210);
+  --tier-gold: oklch(0.84 0.15 85);
+  --tier-silver: oklch(0.78 0.02 255);
+  --tier-bronze: oklch(0.74 0.11 55);
+  --tier-value: oklch(0.82 0.16 150);
+  --tier-sleeper: oklch(0.76 0.13 285);
+  --tier-longshot: oklch(0.74 0.15 335);
+  --tier-moonshot: oklch(0.72 0.16 25);
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.3);
+  --shadow-md: 0 4px 12px oklch(0 0 0 / 0.35);
+  --shadow-lg: 0 12px 32px oklch(0 0 0 / 0.5);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
+    --background: oklch(0.17 0.006 255);
+    --foreground: oklch(0.96 0.006 255);
+    --muted-foreground: oklch(0.72 0.014 255);
+    --border-color: oklch(0.3 0.01 255);
+    --border-strong: oklch(0.38 0.012 255);
+    --surface: oklch(0.215 0.008 255);
+    --surface-muted: oklch(0.19 0.007 255);
+    --surface-elevated: oklch(0.25 0.009 255);
+    --surface-2: oklch(0.25 0.009 255);
+    --inset: oklch(0.19 0.007 255);
+    --logo-filter: invert(1);
+    --primary: oklch(0.84 0.19 150);
+    --primary-hover: oklch(0.88 0.17 150);
+    --primary-foreground: oklch(0.18 0.03 150);
+    --ring: oklch(0.84 0.19 150);
+    --down: oklch(0.7 0.18 25);
+    --live: oklch(0.7 0.18 25);
+    --warning: oklch(0.82 0.14 80);
+    --highlight: color-mix(in oklch, var(--primary) 12%, var(--surface));
+    --danger-bg: color-mix(in oklch, var(--down) 14%, var(--surface));
+    --warning-bg: color-mix(in oklch, var(--warning) 12%, var(--surface));
+    --tier-diamond: oklch(0.84 0.12 210);
+    --tier-gold: oklch(0.84 0.15 85);
+    --tier-silver: oklch(0.78 0.02 255);
+    --tier-bronze: oklch(0.74 0.11 55);
+    --tier-value: oklch(0.82 0.16 150);
+    --tier-sleeper: oklch(0.76 0.13 285);
+    --tier-longshot: oklch(0.74 0.15 335);
+    --tier-moonshot: oklch(0.72 0.16 25);
+    --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.3);
+    --shadow-md: 0 4px 12px oklch(0 0 0 / 0.35);
+    --shadow-lg: 0 12px 32px oklch(0 0 0 / 0.5);
   }
 }
 
@@ -125,8 +224,20 @@
   --color-up: var(--up);
   --color-down: var(--down);
   --color-ring: var(--ring);
-  --font-sans: var(--font-app-sans), "Avenir Next", "Segoe UI", sans-serif;
-  --font-mono: var(--font-app-mono), "IBM Plex Mono", "SFMono-Regular", monospace;
+  --font-sans: var(--font-app-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-app-mono), ui-monospace, "SFMono-Regular", monospace;
+}
+
+/* Global motion guard: honor reduced-motion everywhere. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 *,
@@ -156,21 +267,8 @@ body {
 
 body {
   background-color: var(--color-bg);
-  background-image:
-    linear-gradient(
-      to right,
-      color-mix(in srgb, var(--foreground) 4%, transparent) 1px,
-      transparent 1px
-    ),
-    linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--foreground) 4%, transparent) 1px,
-      transparent 1px
-    ),
-    linear-gradient(180deg, var(--background), color-mix(in srgb, var(--background) 82%, black));
-  background-size: 28px 28px, 28px 28px, auto;
   color: var(--color-fg);
-  font-family: var(--font-app-sans), "Avenir Next", "Segoe UI", sans-serif;
+  font-family: var(--font-sans);
   font-size: var(--text-md);
   line-height: var(--leading-relaxed);
   letter-spacing: 0;
@@ -181,37 +279,7 @@ body {
   display: flex;
   flex-direction: column;
   text-rendering: optimizeLegibility;
-  text-transform: lowercase;
   overscroll-behavior-y: none;
-}
-
-body :where(
-  a,
-  b,
-  button,
-  div,
-  figcaption,
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6,
-  label,
-  legend,
-  li,
-  option,
-  p,
-  select,
-  small,
-  span,
-  strong,
-  summary,
-  svg text,
-  td,
-  th
-) {
-  text-transform: lowercase !important;
 }
 
 body.has-app-shell {
@@ -250,30 +318,9 @@ a {
   color: inherit;
 }
 
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  background-image:
-    radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 42%);
-  pointer-events: none;
-  z-index: -1;
-  opacity: 0.9;
-}
-
 .site-main {
   flex: 1 0 auto;
   padding-inline: var(--page-gutter);
-}
-
-.site-main > main {
-  animation: page-enter 280ms ease-out both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .site-main > main {
-    animation: none;
-  }
 }
 
 .page-shell {
@@ -291,66 +338,35 @@ body::before {
   margin-top: var(--space-6);
 }
 
+/* Surfaces: flat fill + 1px border. Separation comes from borders, not shadows. */
 .page-surface {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
-  background:
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--surface-2) 24%, transparent),
-      transparent
-    ),
-    var(--surface-glass);
-  box-shadow: var(--elevation-sm);
-  backdrop-filter: saturate(130%) blur(8px);
+  background: var(--surface);
 }
 
 .page-card {
-  border: 1px solid color-mix(in srgb, var(--border-color) 88%, transparent);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
-  box-shadow: var(--elevation-sm);
 }
 
 .num {
-  font-family: var(--font-brand-display), var(--font-app-sans), sans-serif;
+  font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum";
   letter-spacing: 0;
 }
 
 .console-panel {
-  border: 1px solid color-mix(in srgb, var(--border-color) 88%, transparent);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
-  background:
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--surface-2) 28%, transparent),
-      transparent
-    ),
-    var(--surface);
-  box-shadow: var(--shadow-md);
+  background: var(--surface);
 }
 
+/* Legacy hook: decorative glow removed; class kept so existing markup is unaffected. */
 .court-glow {
   position: relative;
-  overflow: hidden;
-}
-
-.court-glow::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(circle at 18% 12%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 28%),
-    radial-gradient(circle at 82% 4%, color-mix(in srgb, var(--live) 12%, transparent), transparent 24%),
-    linear-gradient(180deg, transparent, color-mix(in srgb, black 12%, transparent));
-  pointer-events: none;
-}
-
-.court-glow > * {
-  position: relative;
-  z-index: 1;
 }
 
 .live-dot {
@@ -390,7 +406,7 @@ body::before {
   border-color: color-mix(in srgb, var(--primary) 70%, var(--border-color));
   background: var(--primary);
   color: var(--primary-foreground);
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--primary) 18%, transparent);
+  box-shadow: none;
 }
 
 .btn-secondary {
@@ -482,18 +498,9 @@ a {
   }
 }
 
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
+:where(a, button, input, select, textarea, summary, [tabindex], [role="button"], [role="tab"], [role="switch"]):focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-}
-
-input::placeholder,
-textarea::placeholder {
-  text-transform: lowercase;
 }
 
 .ui-card {
@@ -567,7 +574,6 @@ textarea::placeholder {
   padding: var(--space-2) var(--space-3);
   pointer-events: none;
   text-align: left;
-  text-transform: lowercase;
   transition:
     opacity var(--motion-fast),
     transform var(--motion-fast);
@@ -662,7 +668,7 @@ textarea::placeholder {
   border-color: color-mix(in srgb, var(--primary) 70%, var(--border-color));
   background: var(--primary);
   color: var(--primary-foreground);
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--primary) 18%, transparent);
+  box-shadow: none;
 }
 
 .ui-btn--secondary {
@@ -751,7 +757,6 @@ textarea::placeholder {
   font-size: 12px;
   font-weight: 950;
   letter-spacing: 0;
-  text-transform: lowercase;
   color: var(--focus-ring);
 }
 
@@ -1561,7 +1566,6 @@ textarea::placeholder {
   background: var(--surface-glass);
   padding: 6px 10px;
   box-shadow: var(--elevation-sm);
-  backdrop-filter: saturate(130%) blur(10px);
 }
 
 .landing-logo-only-link {
@@ -1974,11 +1978,9 @@ body.is-native-app-shell .competition-switcher {
   height: 38px;
   border: 1px solid color-mix(in srgb, var(--border-color) 82%, transparent);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  background: var(--surface);
   color: var(--foreground);
   box-shadow: var(--shadow-sm);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
   display: inline-grid;
   place-items: center;
   padding: 0;
@@ -3444,7 +3446,6 @@ button.world-cup-bracket-team:hover {
 
 .home-primary-panel,
 .home-score-panel {
-  backdrop-filter: saturate(130%) blur(6px);
 }
 
 .home-score-panel {
@@ -5330,7 +5331,6 @@ body:not(.is-native-app-shell) .match-app-top {
   border-radius: 14px;
   background: var(--surface-glass);
   box-shadow: var(--shadow-sm);
-  backdrop-filter: saturate(130%) blur(8px);
 }
 
 body:not(.is-native-app-shell) .match-topline {
@@ -5494,7 +5494,6 @@ body:not(.is-native-app-shell) .match-search-input {
 .app-top-nav-pills {
   transition: filter 170ms ease, opacity 170ms ease, box-shadow 180ms ease;
   box-shadow: var(--shadow-sm);
-  backdrop-filter: saturate(130%) blur(12px);
 }
 
 .app-glass-header {
@@ -5508,10 +5507,8 @@ body:not(.is-native-app-shell) .match-search-input {
 
 .app-glass-header-field {
   border: 1px solid color-mix(in srgb, var(--border-color) 76%, transparent);
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  background: var(--surface);
   box-shadow: 0 10px 28px rgba(13, 23, 42, 0.12);
-  backdrop-filter: blur(18px) saturate(150%);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
 }
 
 .app-glass-header[data-home-active="true"] .app-glass-header-field {
@@ -5583,8 +5580,6 @@ body:not(.is-native-app-shell) .match-search-input {
   border-radius: 999px;
   background: var(--surface-glass);
   box-shadow: var(--shadow-sm);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
   display: flex;
   align-items: stretch;
   justify-content: center;
@@ -5676,10 +5671,8 @@ body:not(.is-native-app-shell) .match-search-input {
   margin: 0 auto;
   border: 1px solid color-mix(in srgb, var(--border-color) 76%, transparent);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  background: var(--surface);
   box-shadow: 0 10px 28px rgba(13, 23, 42, 0.12);
-  backdrop-filter: blur(18px) saturate(150%);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
   display: flex;
   align-items: stretch;
   justify-content: center;
@@ -5755,10 +5748,8 @@ body:not(.is-native-app-shell) .match-search-input {
 
 .app-menu-popover {
   border: 1px solid color-mix(in srgb, var(--color-border) 84%, transparent);
-  background: color-mix(in srgb, var(--color-surface) 84%, transparent);
+  background: var(--surface);
   box-shadow: var(--elevation-lg);
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
   overscroll-behavior: contain;
 }
 
@@ -6044,7 +6035,6 @@ body:not(.is-native-app-shell) .match-search-input {
 .app-mobile-topbar,
 .app-mobile-tabbar,
 .app-mobile-sheet {
-  backdrop-filter: saturate(130%) blur(12px);
 }
 
 .app-mobile-tabbar {

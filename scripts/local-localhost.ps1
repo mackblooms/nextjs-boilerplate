@@ -74,8 +74,8 @@ switch ($Action) {
       Write-Output "Automatic startup is not installed. Run npm run localhost:install."
     }
     try {
-      $response = Invoke-WebRequest -UseBasicParsing -Uri "http://localhost:3000/cbb/player-projections" -TimeoutSec 20
-      Write-Output "Rankings page HTTP status: $($response.StatusCode)"
+      $statusCode = Get-LocalhostPageStatus
+      Write-Output "Rankings page HTTP status: $statusCode"
     } catch {
       Write-Output "Rankings page unavailable: $($_.Exception.Message)"
     }
