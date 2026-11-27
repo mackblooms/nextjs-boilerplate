@@ -50,6 +50,20 @@ export const seasonPreview = {
 
 export const competitionChoices = [...competitions, seasonPreview];
 
+// Drafting is open until the competition's draft lock (the same date the real lock uses).
+export function isCompetitionOpen(competition: Competition, now: Date = new Date()) {
+  return now.getTime() < Date.parse(competition.draftLockIso);
+}
+
+export function getOpenCompetition(now: Date = new Date()) {
+  return competitions.find((competition) => isCompetitionOpen(competition, now)) ?? null;
+}
+
+export function competitionStatusLabel(slug: CompetitionSlug | typeof seasonPreview.slug, now: Date = new Date()) {
+  if (slug === seasonPreview.slug) return seasonPreview.statusLabel;
+  return isCompetitionOpen(getCompetition(slug), now) ? "Open" : "Drafts closed";
+}
+
 export function getCompetition(slug: CompetitionSlug) {
   return competitions.find((competition) => competition.slug === slug)!;
 }

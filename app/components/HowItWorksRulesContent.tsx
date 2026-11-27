@@ -15,14 +15,16 @@ const SEED_COSTS: Array<[number, number]> = [
   [9, 6], [10, 5], [11, 4], [12, 4], [13, 3], [14, 3], [15, 2], [16, 1],
 ];
 
-const ROUND_POINTS: Array<[string, string]> = [
-  ["Round of 64", "12"],
-  ["Round of 32", "36"],
-  ["Round of 16", "84"],
-  ["Round of 8", "180"],
-  ["Round of 4", "300"],
-  ["Championship", "360"],
+const ROUND_POINTS: Array<[string, number]> = [
+  ["Round of 64", 12],
+  ["Round of 32", 36],
+  ["Round of 16", 84],
+  ["Round of 8", 180],
+  ["Round of 4", 300],
+  ["Championship", 360],
 ];
+
+type Section = { id: string; title: string; body: ReactNode };
 
 function RulesTable({
   columns,
@@ -32,105 +34,301 @@ function RulesTable({
   rows: ReadonlyArray<readonly [ReactNode, ReactNode]>;
 }) {
   return (
-    <div style={{ marginTop: 12, border: "1px solid var(--border-color)", borderRadius: 12, overflow: "hidden" }}>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 140px", padding: "10px 12px", fontWeight: 900, background: "var(--surface-muted)" }}>
-        <div>{columns[0]}</div>
-        <div style={{ textAlign: "right" }}>{columns[1]}</div>
-      </div>
-      {rows.map(([label, value], index) => (
-        <div key={index} style={{ display: "grid", gridTemplateColumns: "1fr 140px", padding: "10px 12px", borderTop: "1px solid var(--border-color)" }}>
-          <div>{label}</div>
-          <div style={{ textAlign: "right", fontWeight: 900 }}>{value}</div>
-        </div>
-      ))}
+    <div className="rules-table-wrap">
+      <table className="rules-table">
+        <thead>
+          <tr>
+            <th scope="col">{columns[0]}</th>
+            <th scope="col">{columns[1]}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([label, value], index) => (
+            <tr key={index}>
+              <td>{label}</td>
+              <td className="num">{value}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
 
-function BasketballRules() {
-  return (
-    <>
-      <section className="legal-doc-section">
-        <h2 style={{ fontSize: 20, fontWeight: 900 }}>1) Draft Budget: 100 Total Points</h2>
-        <p style={{ marginTop: 10, lineHeight: 1.6 }}>
-          Every entry gets <b>100 points</b> to spend in the draft. Team cost is based on seed rank.
-          Higher-ranked teams cost more and lower-ranked teams cost less.
+const BASKETBALL_SECTIONS: Section[] = [
+  {
+    id: "budget",
+    title: "Draft budget",
+    body: (
+      <>
+        <p>
+          Every entry gets <b>100 points</b> to spend. A team’s price depends on its seed: higher seeds cost
+          more, lower seeds cost less. A 1-seed costs 22 points and a 16-seed costs 1.
         </p>
-        <RulesTable columns={["Seed Rank", "Draft Cost"]} rows={SEED_COSTS.map(([seed, cost]) => [`${seed}-seed`, cost])} />
-        <p style={{ marginTop: 10, opacity: 0.85 }}>Example: a 1-seed costs 22 points, while a 16-seed costs 1 point.</p>
-      </section>
-      <section className="legal-doc-section">
-        <h2 style={{ fontSize: 20, fontWeight: 900 }}>2) Base Points Per Win</h2>
-        <p style={{ marginTop: 10, lineHeight: 1.6 }}>Scoring is <b>per game won</b>. Every tournament win by a team you drafted adds points cumulatively.</p>
-        <RulesTable columns={["Round Won", "Points"]} rows={ROUND_POINTS} />
-        <p style={{ marginTop: 10, opacity: 0.85 }}>A champion that wins all 6 games earns 972 base points before bonuses.</p>
-      </section>
-      <section className="legal-doc-section"><h2 style={{ fontSize: 20, fontWeight: 900 }}>3) Upset Bonus</h2><p style={{ marginTop: 10, lineHeight: 1.6 }}>When your team wins as an underdog, you earn an extra upset bonus on top of base points. Bigger upsets generally earn more than smaller upsets.</p></section>
-      <section className="legal-doc-section"><h2 style={{ fontSize: 20, fontWeight: 900 }}>4) Seed Multiplier</h2><p style={{ marginTop: 10, lineHeight: 1.6 }}>Each seed has a weighting factor that adjusts base win points. Underdog seeds receive a stronger boost than top seeds. This is applied automatically by the scoring system.</p></section>
-      <section className="legal-doc-section"><h2 style={{ fontSize: 20, fontWeight: 900 }}>5) Historic Upset Bonus</h2><p style={{ marginTop: 10, lineHeight: 1.6 }}>Certain rare first-round underdog outcomes can trigger an additional one-time bonus for <b>14-, 15-, and 16-seeds</b>. Lower seeds earn a larger historic upset bonus.</p></section>
-      <section className="legal-doc-section">
-        <h2 style={{ fontSize: 20, fontWeight: 900 }}>6) Perfect Round of 64 Bonus</h2>
-        <p style={{ marginTop: 10, lineHeight: 1.6 }}>If <b>all</b> of your drafted teams win in the Round of 64, you earn a one-time perfect-round bonus based on the risk profile of your draft.</p>
-        <p style={{ marginTop: 10, opacity: 0.85 }}>Your draft does not need to spend exactly 100 points. Any valid draft at or under the budget can qualify.</p>
-      </section>
-      <section className="legal-doc-section"><h2 style={{ fontSize: 20, fontWeight: 900 }}>7) Draft Caps</h2><ul style={{ marginTop: 10, lineHeight: 1.6 }}><li>Max 2 one-seeds</li><li>Max 2 two-seeds</li><li>Max 6 combined seeds 14-16</li></ul></section>
-      <section className="legal-doc-section"><h2 style={{ fontSize: 20, fontWeight: 900 }}>8) Tie-breakers</h2><ul style={{ marginTop: 10, lineHeight: 1.6 }}><li>Total points.</li><li>If tied: most Round of 4 teams drafted.</li><li>If still tied: most Championship teams drafted.</li><li>If still tied: split pot or commissioner decides.</li></ul></section>
-      <section className="legal-doc-section"><h2 style={{ fontSize: 20, fontWeight: 900 }}>9) FAQ / Edge Cases</h2><ul style={{ marginTop: 10, lineHeight: 1.6 }}><li><b>Play-in teams:</b> once decided, the winner inherits the slot and scoring.</li><li><b>Vacated wins / forfeits:</b> scoring follows official bracket advancement.</li><li><b>Scoring updates:</b> automated when games go final.</li></ul></section>
-    </>
-  );
-}
+        <RulesTable columns={["Seed", "Price"]} rows={SEED_COSTS.map(([seed, cost]) => [`${seed}-seed`, cost])} />
+      </>
+    ),
+  },
+  {
+    id: "scoring",
+    title: "Points per win",
+    body: (
+      <>
+        <p>
+          You score for <b>every game a drafted team wins</b>, and points add up round by round. A champion
+          that wins all 6 games earns 972 base points before bonuses.
+        </p>
+        <RulesTable columns={["Round won", "Points"]} rows={ROUND_POINTS} />
+      </>
+    ),
+  },
+  {
+    id: "bonuses",
+    title: "Bonuses",
+    body: (
+      <dl className="rules-list">
+        <div>
+          <dt>Upset bonus</dt>
+          <dd>When your team wins as the underdog, it earns extra points on top of the base points. Bigger upsets earn more.</dd>
+        </div>
+        <div>
+          <dt>Seed multiplier</dt>
+          <dd>Each seed has a weighting that adjusts its win points. Underdog seeds get a bigger boost than top seeds. This is applied automatically.</dd>
+        </div>
+        <div>
+          <dt>Historic upset bonus</dt>
+          <dd>Rare first-round wins by <b>14-, 15- and 16-seeds</b> earn a one-time bonus. Lower seeds earn more.</dd>
+        </div>
+        <div>
+          <dt>Perfect Round of 64</dt>
+          <dd>
+            If <b>all</b> of your drafted teams win in the Round of 64, you earn a one-time bonus based on how
+            risky your draft is. You don’t need to spend exactly 100 points to qualify.
+          </dd>
+        </div>
+      </dl>
+    ),
+  },
+  {
+    id: "draft-rules",
+    title: "Draft limits",
+    body: (
+      <ul>
+        <li>At most 2 one-seeds.</li>
+        <li>At most 2 two-seeds.</li>
+        <li>At most 6 teams seeded 14–16 combined.</li>
+      </ul>
+    ),
+  },
+  {
+    id: "tie-breakers",
+    title: "Tie-breakers",
+    body: (
+      <ol>
+        <li>Total points.</li>
+        <li>Most Round of 4 teams drafted.</li>
+        <li>Most championship teams drafted.</li>
+        <li>Split the pot, or the commissioner decides.</li>
+      </ol>
+    ),
+  },
+  {
+    id: "faq",
+    title: "Edge cases",
+    body: (
+      <dl className="rules-list">
+        <div>
+          <dt>Play-in teams</dt>
+          <dd>Once decided, the winner takes the slot and its scoring.</dd>
+        </div>
+        <div>
+          <dt>Vacated wins and forfeits</dt>
+          <dd>Scoring follows official bracket advancement.</dd>
+        </div>
+        <div>
+          <dt>When scores update</dt>
+          <dd>Automatically when each game goes final.</dd>
+        </div>
+      </dl>
+    ),
+  },
+];
 
-function SoccerRules() {
-  return (
-    <>
-      <section className="legal-doc-section">
-        <h2 style={{ fontSize: 20, fontWeight: 900 }}>1) Draft Budget: 100 Total Points</h2>
-        <p style={{ marginTop: 10, lineHeight: 1.6 }}>
-          Every entry gets <b>100 points</b> to draft any number of national teams. Team cost is
-          based on projected value across the full tournament path: group results, advancement
-          odds, draw difficulty, and championship upside.
+const SOCCER_SECTIONS: Section[] = [
+  {
+    id: "budget",
+    title: "Draft budget",
+    body: (
+      <>
+        <p>
+          Every entry gets <b>100 points</b> to draft any number of national teams. Prices reflect each
+          team’s expected value across the whole tournament: group results, chances of advancing, draw
+          difficulty and title odds.
         </p>
-        <RulesTable
-          columns={["Tier and National Teams", "Draft Cost"]}
-          rows={WORLD_CUP_DRAFT_TIERS.map((tier) => [
-            <span key={tier.name} style={{ display: "grid", gap: 6 }}>
-              <strong>{tier.name}</strong>
-              <span style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                {tier.teams.map((team) => (
-                  <WorldCupTeamLabel key={team} name={team} />
-                ))}
-              </span>
-            </span>,
-            tier.cost,
-          ])}
-        />
-        <p style={{ marginTop: 10, opacity: 0.85 }}>Example: Diamond-tier Spain costs 24 points. Moonshot teams cost 3 points.</p>
-      </section>
-      <section className="legal-doc-section">
-        <h2 style={{ fontSize: 20, fontWeight: 900 }}>2) Base Points Per Result</h2>
-        <p style={{ marginTop: 10, lineHeight: 1.6 }}>Scoring is cumulative. Group-stage results score immediately, then each knockout advancement adds progressively more points.</p>
+        <div className="rules-table-wrap">
+          <table className="rules-table rules-table--tiers">
+            <thead>
+              <tr>
+                <th scope="col">Tier</th>
+                <th scope="col">Price</th>
+                <th scope="col">Teams</th>
+              </tr>
+            </thead>
+            <tbody>
+              {WORLD_CUP_DRAFT_TIERS.map((tier) => (
+                <tr key={tier.name}>
+                  <th scope="row">{tier.name}</th>
+                  <td className="num">{tier.cost}</td>
+                  <td>
+                    <span className="rules-team-list">
+                      {tier.teams.map((team) => (
+                        <WorldCupTeamLabel key={team} name={team} />
+                      ))}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </>
+    ),
+  },
+  {
+    id: "scoring",
+    title: "Points per result",
+    body: (
+      <>
+        <p>
+          Points add up as the tournament goes on. Group-stage results score right away, and each knockout
+          round is worth more than the last.
+        </p>
         <RulesTable columns={["Result", "Points"]} rows={WORLD_CUP_SCORING_EVENTS} />
-      </section>
-      <section className="legal-doc-section">
-        <h2 style={{ fontSize: 20, fontWeight: 900 }}>3) Bonuses for Value Picks</h2>
-        <p style={{ marginTop: 10, lineHeight: 1.6 }}>Bronze- and Value-tier teams priced <b>10 points or lower</b> earn extra cumulative Value Run bonuses when they advance.</p>
-        <RulesTable columns={["10-Point-or-Lower Result", "Additional Bonus"]} rows={WORLD_CUP_VALUE_RUN_BONUS_EVENTS} />
-        <p style={{ marginTop: 16, lineHeight: 1.6 }}>Longshot- and Moonshot-tier teams priced <b>5 points or lower</b> use a larger longshot bonus schedule instead.</p>
-        <RulesTable columns={["5-Point-or-Lower Result", "Additional Bonus"]} rows={WORLD_CUP_LONGSHOT_BONUS_EVENTS} />
-        <p style={{ marginTop: 10, opacity: 0.85 }}>Every team earns the same 6 base points for a group-stage win. Value bonuses reward the harder achievement: a low-priced team surviving its group and continuing to advance.</p>
-      </section>
-      <section className="legal-doc-section"><h2 style={{ fontSize: 20, fontWeight: 900 }}>4) Why Prices Differ</h2><p style={{ marginTop: 10, lineHeight: 1.6 }}>Price is not based only on the chance to win the championship. A team with a favorable group and an easier early knockout path can be valuable because it is likely to collect points before the final rounds.</p></section>
-      <section className="legal-doc-section"><h2 style={{ fontSize: 20, fontWeight: 900 }}>5) Draft Rules</h2><ul style={{ marginTop: 10, lineHeight: 1.6 }}><li>Draft any number of national teams.</li><li>Stay at or below the 100-point budget.</li><li>Draft at most 3 Gold-or-higher teams priced 20 points or higher.</li><li>There are no pot, group, or roster-size caps.</li></ul></section>
-      <section className="legal-doc-section"><h2 style={{ fontSize: 20, fontWeight: 900 }}>6) Tie-breakers</h2><ul style={{ marginTop: 10, lineHeight: 1.6 }}><li>Total points.</li><li>If tied: most semifinal teams drafted.</li><li>If still tied: most finalists drafted.</li><li>If still tied: split pot or commissioner decides.</li></ul></section>
-      <section className="legal-doc-section"><h2 style={{ fontSize: 20, fontWeight: 900 }}>7) FAQ / Edge Cases</h2><ul style={{ marginTop: 10, lineHeight: 1.6 }}><li><b>Group-stage draws:</b> each drafted team earns 2 points.</li><li><b>Third-place qualifiers:</b> official advancement to the Round of 32 earns the same advancement points.</li><li><b>Extra time and penalties:</b> knockout scoring follows official advancement.</li><li><b>Scoring updates:</b> automated when games go final.</li></ul></section>
-    </>
-  );
-}
+      </>
+    ),
+  },
+  {
+    id: "bonuses",
+    title: "Bonuses for value picks",
+    body: (
+      <>
+        <p>
+          Cheaper teams earn extra points when they advance, on top of the base points. Every team still earns
+          the same 6 points for a group-stage win; bonuses reward a low-priced team getting further than expected.
+        </p>
+        <div className="rules-table-pair">
+          <div>
+            <h3>Teams priced 10 or less</h3>
+            <p className="rules-note">Bronze and Value tiers</p>
+            <RulesTable columns={["Result", "Bonus"]} rows={WORLD_CUP_VALUE_RUN_BONUS_EVENTS} />
+          </div>
+          <div>
+            <h3>Teams priced 5 or less</h3>
+            <p className="rules-note">Longshot and Moonshot tiers, instead of the schedule on the left</p>
+            <RulesTable columns={["Result", "Bonus"]} rows={WORLD_CUP_LONGSHOT_BONUS_EVENTS} />
+          </div>
+        </div>
+      </>
+    ),
+  },
+  {
+    id: "prices",
+    title: "Why prices differ",
+    body: (
+      <p>
+        Price isn’t only about the chance to win the title. A team with a friendly group and an easier early
+        knockout path can be worth more, because it’s likely to collect points before the final rounds.
+      </p>
+    ),
+  },
+  {
+    id: "draft-rules",
+    title: "Draft limits",
+    body: (
+      <ul>
+        <li>Draft any number of national teams.</li>
+        <li>Stay at or under the 100-point budget.</li>
+        <li>Draft at most 3 teams priced 20 points or more (Gold tier and above).</li>
+        <li>No limits by pot, group or roster size.</li>
+      </ul>
+    ),
+  },
+  {
+    id: "tie-breakers",
+    title: "Tie-breakers",
+    body: (
+      <ol>
+        <li>Total points.</li>
+        <li>Most semifinal teams drafted.</li>
+        <li>Most finalists drafted.</li>
+        <li>Split the pot, or the commissioner decides.</li>
+      </ol>
+    ),
+  },
+  {
+    id: "faq",
+    title: "Edge cases",
+    body: (
+      <dl className="rules-list">
+        <div>
+          <dt>Group-stage draws</dt>
+          <dd>Each drafted team earns 2 points.</dd>
+        </div>
+        <div>
+          <dt>Third-place qualifiers</dt>
+          <dd>Advancing to the Round of 32 earns the same points as any other team.</dd>
+        </div>
+        <div>
+          <dt>Extra time and penalties</dt>
+          <dd>Knockout scoring follows official advancement.</dd>
+        </div>
+        <div>
+          <dt>When scores update</dt>
+          <dd>Automatically when each game goes final.</dd>
+        </div>
+      </dl>
+    ),
+  },
+];
 
 export default function HowItWorksRulesContent({
   competitionSlug,
+  showContents = false,
+  idPrefix = "",
 }: {
   competitionSlug: CompetitionSlug;
+  showContents?: boolean;
+  /** Keeps section ids unique when the rules render in the pop-up as well as the page. */
+  idPrefix?: string;
 }) {
-  return competitionSlug === "world-cup" ? <SoccerRules /> : <BasketballRules />;
+  const sections = competitionSlug === "world-cup" ? SOCCER_SECTIONS : BASKETBALL_SECTIONS;
+
+  return (
+    <div className="rules">
+      {showContents ? (
+        <nav className="rules-contents" aria-label="On this page">
+          <h2>On this page</h2>
+          <ul>
+            {sections.map((section) => (
+              <li key={section.id}>
+                <a href={`#${idPrefix}${section.id}`}>{section.title}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ) : null}
+
+      {sections.map((section) => (
+        <section
+          key={section.id}
+          id={`${idPrefix}${section.id}`}
+          className="rules-section"
+          aria-labelledby={`${idPrefix}${section.id}-title`}
+        >
+          <h2 id={`${idPrefix}${section.id}-title`}>{section.title}</h2>
+          {section.body}
+        </section>
+      ))}
+    </div>
+  );
 }

@@ -12,7 +12,9 @@ import { scoreEntries, type ScoringGame } from "@/lib/scoring";
 import {
   competitionPath,
   getCompetition,
+  getOpenCompetition,
   normalizeCompetitionSlug,
+  seasonPreview,
   type CompetitionSlug,
 } from "@/lib/competitions";
 import { canUseLegacyMarchMadnessFallback, isMissingCompetitionSlugColumn } from "@/lib/competitionData";
@@ -243,6 +245,7 @@ function LandingPage({
   activeCompetitionSlug?: CompetitionSlug;
 }) {
   const competition = getCompetition(activeCompetitionSlug ?? "march-madness");
+  const openCompetition = getOpenCompetition();
   const howItWorksHref = `/how-it-works?competition=${competition.slug}`;
   const trackCta = (cta: string) =>
     trackEvent({
@@ -263,7 +266,13 @@ function LandingPage({
 
       <section className="landing-hero" aria-labelledby="landing-title">
         <div className="landing-hero-copy">
-          <span className="landing-eyebrow">{competition.shortName} pools are open</span>
+          {openCompetition ? (
+            <span className="landing-eyebrow">{openCompetition.shortName} drafts are open</span>
+          ) : (
+            <Link href={seasonPreview.href} className="landing-eyebrow">
+              New: try the {seasonPreview.shortName} squad builder
+            </Link>
+          )}
           <h1 id="landing-title" className="landing-title">Draft teams. Beat the board.</h1>
           <p className="landing-lede">
             Spend 100 points on teams, enter your draft in a private pool with friends, and watch

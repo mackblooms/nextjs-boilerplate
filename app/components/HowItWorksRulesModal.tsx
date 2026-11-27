@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
   getStoredActiveCompetition,
   resolveActiveCompetitionFromLocation,
 } from "@/lib/activeCompetition";
-import { normalizeCompetitionSlug, type CompetitionSlug } from "@/lib/competitions";
+import { getCompetition, normalizeCompetitionSlug, type CompetitionSlug } from "@/lib/competitions";
 import HowItWorksRulesContent from "./HowItWorksRulesContent";
 
 export default function HowItWorksRulesModal() {
   const [open, setOpen] = useState(false);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [competitionSlug, setCompetitionSlug] = useState<CompetitionSlug>(() =>
@@ -35,6 +37,7 @@ export default function HowItWorksRulesModal() {
     if (!open) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    closeButtonRef.current?.focus();
     return () => {
       document.body.style.overflow = previousOverflow;
     };
@@ -55,70 +58,41 @@ export default function HowItWorksRulesModal() {
 
   if (!open) return null;
 
+  const competition = getCompetition(competitionSlug);
+
   return (
-    <div
-      role="presentation"
-      onClick={() => setOpen(false)}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 2300,
-        background: "rgba(0, 0, 0, 0.62)",
-        display: "grid",
-        placeItems: "center",
-        padding: 14,
-      }}
-    >
+    <div role="presentation" className="rules-modal-backdrop" onClick={() => setOpen(false)}>
       <section
         role="dialog"
         aria-modal="true"
-        aria-label="How it works"
+        aria-labelledby="rules-modal-title"
+        className="rules-modal"
         onClick={(event) => event.stopPropagation()}
-        style={{
-          width: "min(920px, 100%)",
-          maxHeight: "92vh",
-          overflow: "auto",
-          border: "1px solid var(--border-color)",
-          borderRadius: 14,
-          background: "var(--surface)",
-          boxShadow: "var(--shadow-lg)",
-          padding: 16,
-          display: "grid",
-          gap: 10,
-        }}
       >
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 8,
-          }}
-        >
-          <h2 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>
-            bracketball: how it works
-          </h2>
+        <div className="rules-modal-head">
+          <div>
+            <h2 id="rules-modal-title">How it works</h2>
+            <p>{competition.shortName} drafting, scoring and bonuses.</p>
+          </div>
           <button
+            ref={closeButtonRef}
             type="button"
+            className="ui-btn ui-btn--sm ui-btn--secondary"
             onClick={() => setOpen(false)}
-            style={{
-              border: "1px solid var(--border-color)",
-              borderRadius: 8,
-              padding: "6px 10px",
-              background: "transparent",
-              fontWeight: 700,
-              cursor: "pointer",
-            }}
           >
             Close
           </button>
         </div>
 
-        <p style={{ margin: 0, lineHeight: 1.6 }}>
-          This covers draft budget rules, scoring, and bonuses.
-        </p>
+        <HowItWorksRulesContent competitionSlug={competitionSlug} idPrefix="modal-" />
 
-        <HowItWorksRulesContent competitionSlug={competitionSlug} />
+        <Link
+          href={`/how-it-works?competition=${competitionSlug}`}
+          className="rules-modal-link"
+          onClick={() => setOpen(false)}
+        >
+          Open the full rules page
+        </Link>
       </section>
     </div>
   );

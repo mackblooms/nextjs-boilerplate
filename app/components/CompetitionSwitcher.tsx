@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { setStoredActiveCompetition } from "@/lib/activeCompetition";
-import { competitionChoices, type CompetitionSlug } from "@/lib/competitions";
+import { competitionChoices, competitionStatusLabel, type CompetitionSlug } from "@/lib/competitions";
 
 export default function CompetitionSwitcher({
   activeCompetition,
@@ -50,8 +50,11 @@ export default function CompetitionSwitcher({
             >
               <span className="competition-choice-topline">
                 <span className="competition-choice-sport">{competition.sport}</span>
-                <span className="competition-choice-status" data-status={competition.status}>
-                  {competition.statusLabel}
+                <span
+                  className="competition-choice-status"
+                  data-status={competitionStatusLabel(competition.slug) === "Drafts closed" ? "closed" : competition.status}
+                >
+                  {competitionStatusLabel(competition.slug)}
                 </span>
               </span>
               <strong>{competition.shortName}</strong>

@@ -1,14 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import {
   resolveActiveCompetitionFromLocation,
   setStoredActiveCompetition,
 } from "@/lib/activeCompetition";
-import { type CompetitionSlug } from "@/lib/competitions";
+import { competitions, seasonPreview, type CompetitionSlug } from "@/lib/competitions";
 import HowItWorksRulesContent from "../components/HowItWorksRulesContent";
-import BackArrowButton from "../components/BackArrowButton";
+import AuthBar from "../login/AuthBar";
 
 export default function HowItWorksClient() {
   const pathname = usePathname();
@@ -26,41 +27,32 @@ export default function HowItWorksClient() {
   }
 
   return (
-    <main className="page-shell legal-doc" style={{ maxWidth: 900 }}>
-      <div className="back-arrow-row">
-        <BackArrowButton fallbackHref="/" />
-      </div>
+    <main className="rules-page">
+      <AuthBar />
 
-      <h1 className="page-title" style={{ fontSize: 32, fontWeight: 900, marginBottom: 12 }}>
-        bracketball: how it works
-      </h1>
+      <header className="rules-header">
+        <h1>How it works</h1>
+        <p>How drafting, scoring and bonuses work in each competition.</p>
 
-      <p style={{ marginTop: 0, lineHeight: 1.6 }}>
-        this page starts with draft budget rules, then scoring rules.
-      </p>
+        <div className="segmented" role="group" aria-label="Competition">
+          {competitions.map((competition) => (
+            <button
+              key={competition.slug}
+              type="button"
+              aria-pressed={competitionSlug === competition.slug}
+              onClick={() => selectCompetition(competition.slug)}
+            >
+              {competition.shortName}
+            </button>
+          ))}
+        </div>
+        <p className="rules-note">
+          Playing {seasonPreview.shortName}? Its rules are on the{" "}
+          <Link href={`${seasonPreview.href}#season-rules`}>squad builder page</Link>.
+        </p>
+      </header>
 
-      <div className="how-it-works-toggle" role="group" aria-label="Choose rule set">
-        <button
-          type="button"
-          className="how-it-works-toggle-button"
-          data-active={competitionSlug === "world-cup" ? "true" : undefined}
-          aria-pressed={competitionSlug === "world-cup"}
-          onClick={() => selectCompetition("world-cup")}
-        >
-          World Cup
-        </button>
-        <button
-          type="button"
-          className="how-it-works-toggle-button"
-          data-active={competitionSlug === "march-madness" ? "true" : undefined}
-          aria-pressed={competitionSlug === "march-madness"}
-          onClick={() => selectCompetition("march-madness")}
-        >
-          March Madness
-        </button>
-      </div>
-
-      <HowItWorksRulesContent competitionSlug={competitionSlug} />
+      <HowItWorksRulesContent competitionSlug={competitionSlug} showContents />
     </main>
   );
 }
