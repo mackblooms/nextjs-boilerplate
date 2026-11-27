@@ -26,10 +26,10 @@
   --bracket-connector: var(--foreground);
 
   /* ---- Color: the one accent ---- */
-  --primary: oklch(0.53 0.14 152);
-  --primary-hover: oklch(0.48 0.13 152);
+  --primary: oklch(0.52 0.11 155);
+  --primary-hover: oklch(0.47 0.1 155);
   --primary-foreground: oklch(1 0 0);
-  --ring: oklch(0.53 0.14 152);
+  --ring: oklch(0.52 0.11 155);
   --focus-ring: var(--ring);
 
   /* ---- Color: semantic (state only, never decoration) ---- */
@@ -152,10 +152,10 @@
   --surface-2: oklch(0.25 0.009 255);
   --inset: oklch(0.19 0.007 255);
   --logo-filter: invert(1);
-  --primary: oklch(0.84 0.19 150);
-  --primary-hover: oklch(0.88 0.17 150);
+  --primary: oklch(0.74 0.11 158);
+  --primary-hover: oklch(0.79 0.1 158);
   --primary-foreground: oklch(0.18 0.03 150);
-  --ring: oklch(0.84 0.19 150);
+  --ring: oklch(0.74 0.11 158);
   --down: oklch(0.7 0.18 25);
   --live: oklch(0.7 0.18 25);
   --warning: oklch(0.82 0.14 80);
@@ -166,7 +166,7 @@
   --tier-gold: oklch(0.84 0.15 85);
   --tier-silver: oklch(0.78 0.02 255);
   --tier-bronze: oklch(0.74 0.11 55);
-  --tier-value: oklch(0.82 0.16 150);
+  --tier-value: oklch(0.78 0.11 158);
   --tier-sleeper: oklch(0.76 0.13 285);
   --tier-longshot: oklch(0.74 0.15 335);
   --tier-moonshot: oklch(0.72 0.16 25);
@@ -189,10 +189,10 @@
     --surface-2: oklch(0.25 0.009 255);
     --inset: oklch(0.19 0.007 255);
     --logo-filter: invert(1);
-    --primary: oklch(0.84 0.19 150);
-    --primary-hover: oklch(0.88 0.17 150);
+    --primary: oklch(0.74 0.11 158);
+    --primary-hover: oklch(0.79 0.1 158);
     --primary-foreground: oklch(0.18 0.03 150);
-    --ring: oklch(0.84 0.19 150);
+    --ring: oklch(0.74 0.11 158);
     --down: oklch(0.7 0.18 25);
     --live: oklch(0.7 0.18 25);
     --warning: oklch(0.82 0.14 80);
@@ -203,7 +203,7 @@
     --tier-gold: oklch(0.84 0.15 85);
     --tier-silver: oklch(0.78 0.02 255);
     --tier-bronze: oklch(0.74 0.11 55);
-    --tier-value: oklch(0.82 0.16 150);
+    --tier-value: oklch(0.78 0.11 158);
     --tier-sleeper: oklch(0.76 0.13 285);
     --tier-longshot: oklch(0.74 0.15 335);
     --tier-moonshot: oklch(0.72 0.16 25);
@@ -764,7 +764,7 @@ a {
 }
 
 .cbb-projections-hero .cbb-projections-kicker {
-  color: #7ee2b8;
+  color: var(--primary);
 }
 
 .cbb-projections-meta {

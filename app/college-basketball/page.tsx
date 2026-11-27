@@ -15,11 +15,10 @@ export default function CollegeBasketballPage() {
   return <>
     <section className="home-dashboard-hero home-dashboard-card console-panel" aria-labelledby="season-title">
       <div className="home-dashboard-intro">
-        <span className="home-dashboard-kicker">{seasonPreview.shortName} dashboard</span>
-        <h1 id="season-title">Build one squad for the whole season.</h1>
+        <h1 id="season-title">{seasonPreview.shortName}</h1>
         <p>
-          Pick {seasonPricing.squadSize} teams with exactly 100 points. Their combined record through
-          conference tournaments is your score.
+          Build one squad for the whole season. Pick {seasonPricing.squadSize} teams with exactly 100 points;
+          their combined record through conference tournaments is your score.
         </p>
       </div>
 
@@ -33,16 +32,12 @@ export default function CollegeBasketballPage() {
 
     <section className="home-dashboard-stats" aria-label="Season at a glance">
       <div className="home-stat-card">
-        <span>Competition</span>
-        <strong className="num">{seasonPreview.shortName}</strong>
+        <span>Points to spend</span>
+        <strong className="num">100</strong>
       </div>
       <div className="home-stat-card">
-        <span>Budget</span>
-        <strong className="num">100 pts</strong>
-      </div>
-      <div className="home-stat-card">
-        <span>Squad size</span>
-        <strong className="num">{seasonPricing.squadSize} teams</strong>
+        <span>Teams per squad</span>
+        <strong className="num">{seasonPricing.squadSize}</strong>
       </div>
       <div className="home-stat-card">
         <span>Teams to pick from</span>
