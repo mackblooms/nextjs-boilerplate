@@ -8,9 +8,24 @@ type LaunchIntroPhase = "hidden" | "mark" | "wordmark" | "exit";
 const LAUNCH_INTRO_MARK_MS = 1050;
 const LAUNCH_INTRO_WORDMARK_MS = 1200;
 const LAUNCH_INTRO_EXIT_MS = 560;
+// Play once per browser session, so reloads and pull to refresh are not delayed by the intro.
+const LAUNCH_INTRO_SEEN_KEY = "bracketball.launchIntro.seen";
 
 export default function AppLaunchIntro() {
   const [phase, setPhase] = useState<LaunchIntroPhase>("mark");
+
+  useEffect(() => {
+    let alreadySeen = false;
+    try {
+      alreadySeen = window.sessionStorage.getItem(LAUNCH_INTRO_SEEN_KEY) === "1";
+      window.sessionStorage.setItem(LAUNCH_INTRO_SEEN_KEY, "1");
+    } catch {
+      // Storage unavailable: play the intro as before.
+    }
+    if (!alreadySeen) return undefined;
+    const timer = window.setTimeout(() => setPhase("hidden"), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     if (phase === "hidden" || typeof window === "undefined") return undefined;

@@ -11,6 +11,7 @@ import AppTopNav from "./components/AppTopNav";
 import InstructionsModal from "./components/InstructionsModal";
 import HowItWorksRulesModal from "./components/HowItWorksRulesModal";
 import ProfileCompletionGate from "./components/ProfileCompletionGate";
+import PullToRefresh from "./components/PullToRefresh";
 import TeamPathAnnouncement from "./components/TeamPathAnnouncement";
 import "./globals.css";
 
@@ -49,9 +50,10 @@ export const viewport: Viewport = {
   ],
 };
 
-// Runs before first paint so the saved theme applies without a flash.
+// Runs before first paint so the saved theme applies without a flash, and so the
+// launch intro (once per session) never flashes on reloads.
 // Must stay in sync with getPreferredTheme() in AppTopNav.
-const themeInitScript = `(function(){try{var t=localStorage.getItem("theme");if(t!=="light"&&t!=="dark"){t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}document.documentElement.setAttribute("data-theme",t)}catch(e){}})()`;
+const themeInitScript = `(function(){try{var t=localStorage.getItem("theme");if(t!=="light"&&t!=="dark"){t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}document.documentElement.setAttribute("data-theme",t);if(sessionStorage.getItem("bracketball.launchIntro.seen")==="1")document.documentElement.classList.add("intro-seen")}catch(e){}})()`;
 
 export default function RootLayout({
   children,
@@ -72,6 +74,7 @@ export default function RootLayout({
         <AppDeepLinkHandler />
         <AppHaptics />
         <AppPushNotifications />
+        <PullToRefresh />
         <div className="app-launch-content">
           <Suspense fallback={null}>
             <ProfileCompletionGate>
