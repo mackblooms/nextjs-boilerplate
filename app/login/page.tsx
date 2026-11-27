@@ -8,11 +8,10 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <main className="page-shell page-card" style={{ maxWidth: 520 }}>
-          <UiLoadingState
-            title="loading login"
-            description="preparing your sign in options."
-          />
+        <main className="auth-page">
+          <div className="auth-column">
+            <UiLoadingState title="Loading" description="One moment." />
+          </div>
         </main>
       }
     >

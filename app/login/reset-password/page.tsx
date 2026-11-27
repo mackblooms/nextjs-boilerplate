@@ -1,19 +1,24 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../../lib/supabaseClient";
 import { resolveInvitePoolId } from "../../../lib/poolInvite";
 import { PASSWORD_MIN_LENGTH, generateStrongPassword } from "../../../lib/accountPassword";
-import { UiButton, UiFormField, UiInput, UiStatus } from "../../components/ui/primitives";
+import { UiButton, UiFormField, UiInput, UiLoadingState } from "../../components/ui/primitives";
+import AuthBar from "../AuthBar";
+
+type Phase = "checking" | "ready" | "invalid";
+type Message = { tone: "error" | "success" | "neutral"; text: string } | null;
 
 export default function LoginResetPasswordPage() {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [saving, setSaving] = useState(false);
-  const [ready, setReady] = useState(false);
-  const [msg, setMsg] = useState("Validating your reset link...");
+  const [phase, setPhase] = useState<Phase>("checking");
+  const [message, setMessage] = useState<Message>(null);
 
   const searchParams =
     typeof window !== "undefined"
@@ -21,6 +26,7 @@ export default function LoginResetPasswordPage() {
       : null;
   const nextPath = searchParams?.get("next") || "/pools";
   const invitePoolId = searchParams ? resolveInvitePoolId(searchParams) : null;
+  const passwordsMismatch = Boolean(confirmPassword && password !== confirmPassword);
 
   useEffect(() => {
     const bootstrapSession = async () => {
@@ -54,30 +60,22 @@ export default function LoginResetPasswordPage() {
         const { data, error } = await supabase.auth.getSession();
         if (error) throw error;
 
-        if (!data.session) {
-          setMsg(
-            "Your reset link is invalid or expired. Request a new password reset email from the login page."
-          );
-          return;
-        }
-
-        setReady(true);
-        setMsg("");
+        setPhase(data.session ? "ready" : "invalid");
       } catch (e: unknown) {
-        const detail = e instanceof Error ? e.message : String(e);
-        setMsg(`Could not validate reset link: ${detail}`);
+        console.warn("Reset link validation failed:", e);
+        setPhase("invalid");
       }
     };
 
-    bootstrapSession();
+    void bootstrapSession();
   }, []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setMsg("");
+    setMessage(null);
 
     if (password !== confirmPassword) {
-      setMsg("Passwords do not match.");
+      setMessage({ tone: "error", text: "The passwords don’t match." });
       return;
     }
 
@@ -86,11 +84,11 @@ export default function LoginResetPasswordPage() {
     setSaving(false);
 
     if (error) {
-      setMsg(error.message);
+      setMessage({ tone: "error", text: error.message });
       return;
     }
 
-    setMsg("Password updated. Redirecting to login...");
+    setMessage({ tone: "success", text: "Password updated. Taking you to log in…" });
     await supabase.auth.signOut();
 
     const loginParams = new URLSearchParams({
@@ -108,81 +106,91 @@ export default function LoginResetPasswordPage() {
     const suggestedPassword = generateStrongPassword();
     setPassword(suggestedPassword);
     setConfirmPassword(suggestedPassword);
-    setMsg("Strong password generated. You can use it as-is.");
+    setMessage({ tone: "neutral", text: "We filled in a strong password. Save it in your password manager." });
   }
 
   return (
-    <main className="page-shell page-card app-form-card" style={{ maxWidth: 520 }}>
-      <h1>Reset password</h1>
-      <p className="app-form-note">Enter a new password for your bracketball account.</p>
+    <main className="auth-page">
+      <AuthBar />
 
-      {ready ? (
-        <form onSubmit={onSubmit} className="app-form">
-          <UiFormField
-            label="new password"
-            htmlFor="reset-password"
-            required
-            helperText={`minimum ${PASSWORD_MIN_LENGTH} characters.`}
-          >
-            <UiInput
-              id="reset-password"
-              type="password"
-              placeholder="new password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              minLength={PASSWORD_MIN_LENGTH}
-              autoComplete="new-password"
-              required
-            />
-          </UiFormField>
+      <div className="auth-column">
+        <section className="auth-card" aria-labelledby="reset-title">
+          <div className="auth-card-intro">
+            <h1 id="reset-title">Set a new password</h1>
+            <p>Choose a new password for your bracketball account.</p>
+          </div>
 
-          <UiFormField
-            label="confirm password"
-            htmlFor="reset-confirm-password"
-            required
-            error={confirmPassword && password !== confirmPassword ? "passwords do not match." : undefined}
-          >
-            <UiInput
-              id="reset-confirm-password"
-              type="password"
-              placeholder="confirm new password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              minLength={PASSWORD_MIN_LENGTH}
-              autoComplete="new-password"
-              required
-              aria-invalid={Boolean(confirmPassword && password !== confirmPassword)}
-            />
-          </UiFormField>
+          {phase === "checking" ? (
+            <UiLoadingState title="Checking your reset link" description="One moment." />
+          ) : null}
 
-          <UiButton
-            type="button"
-            onClick={onGeneratePassword}
-            disabled={saving}
-            variant="ghost"
-            fullWidth
-          >
-            Generate strong password
-          </UiButton>
+          {phase === "invalid" ? (
+            <div className="auth-message" data-tone="error" role="alert">
+              This reset link has expired or was already used. Request a new one from the log in page.
+              <Link href="/login" className="auth-text-button">
+                Go to log in
+              </Link>
+            </div>
+          ) : null}
 
-          <UiButton
-            type="submit"
-            disabled={saving}
-            variant="primary"
-            size="lg"
-            fullWidth
-          >
-            {saving ? "Saving..." : "Save new password"}
-          </UiButton>
-        </form>
-      ) : null}
+          {phase === "ready" ? (
+            <form onSubmit={onSubmit} className="auth-form">
+              <UiFormField
+                label="New password"
+                htmlFor="reset-password"
+                helperText={`At least ${PASSWORD_MIN_LENGTH} characters.`}
+              >
+                <UiInput
+                  id="reset-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  minLength={PASSWORD_MIN_LENGTH}
+                  autoComplete="new-password"
+                  required
+                />
+              </UiFormField>
 
-      {msg ? (
-        <UiStatus tone={msg.toLowerCase().includes("error") || msg.toLowerCase().includes("failed") ? "error" : "info"}>
-          {msg}
-        </UiStatus>
-      ) : null}
+              <div className="auth-field-actions">
+                <button type="button" className="auth-text-button" onClick={onGeneratePassword} disabled={saving}>
+                  Suggest a strong password
+                </button>
+              </div>
+
+              <UiFormField
+                label="Confirm new password"
+                htmlFor="reset-confirm-password"
+                error={passwordsMismatch ? "The passwords don’t match." : undefined}
+              >
+                <UiInput
+                  id="reset-confirm-password"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  minLength={PASSWORD_MIN_LENGTH}
+                  autoComplete="new-password"
+                  required
+                  aria-invalid={passwordsMismatch}
+                />
+              </UiFormField>
+
+              <UiButton type="submit" disabled={saving} variant="primary" size="lg" fullWidth>
+                {saving ? "Saving…" : "Save new password"}
+              </UiButton>
+            </form>
+          ) : null}
+
+          {message ? (
+            <div
+              className="auth-message"
+              data-tone={message.tone}
+              role={message.tone === "error" ? "alert" : "status"}
+            >
+              {message.text}
+            </div>
+          ) : null}
+        </section>
+      </div>
     </main>
   );
 }
-

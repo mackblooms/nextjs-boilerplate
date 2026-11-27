@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -8,11 +7,33 @@ import { supabase } from "../../lib/supabaseClient";
 import { resolveInvitePoolId } from "../../lib/poolInvite";
 import { PASSWORD_MIN_LENGTH, generateStrongPassword } from "../../lib/accountPassword";
 import { getStoredActiveCompetition } from "../../lib/activeCompetition";
-import BackArrowButton from "../components/BackArrowButton";
-import { UiButton, UiFormField, UiInput, UiLoadingState, UiStatus } from "../components/ui/primitives";
+import { UiButton, UiFormField, UiInput, UiLoadingState } from "../components/ui/primitives";
+import AuthBar from "./AuthBar";
 
 type Mode = "sign-in" | "sign-up";
+type Status = "idle" | "sending" | "error" | "success";
 const POST_LOGIN_PATH = "/";
+
+// Supabase returns technical messages; translate the common ones into plain language.
+function friendlyAuthError(message: string) {
+  const text = message.toLowerCase();
+  if (text.includes("invalid login credentials")) {
+    return "That email and password don’t match. Try again, or reset your password.";
+  }
+  if (text.includes("email not confirmed")) {
+    return "Confirm your email before logging in. Check your inbox for the link we sent.";
+  }
+  if (text.includes("already registered")) {
+    return "An account with this email already exists. Log in instead.";
+  }
+  if (text.includes("rate limit") || text.includes("too many")) {
+    return "Too many attempts. Wait a minute, then try again.";
+  }
+  if (text.includes("failed to fetch") || text.includes("network")) {
+    return "We couldn’t reach the server. Check your connection and try again.";
+  }
+  return message;
+}
 
 export default function LoginClient() {
   const router = useRouter();
@@ -22,9 +43,8 @@ export default function LoginClient() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [acceptedLegal, setAcceptedLegal] = useState(false);
-  const [legalModalOpen, setLegalModalOpen] = useState(false);
-  const [continueSignUpAfterLegal, setContinueSignUpAfterLegal] = useState(false);
-  const [status, setStatus] = useState<"idle" | "sending" | "error" | "success">("idle");
+  const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
+  const [status, setStatus] = useState<Status>("idle");
   const [msg, setMsg] = useState("");
   const [authChecked, setAuthChecked] = useState(false);
 
@@ -77,35 +97,22 @@ export default function LoginClient() {
     return () => window.cancelAnimationFrame(focusHandle);
   }, [authChecked, mode]);
 
-  useEffect(() => {
-    if (!legalModalOpen) return;
-
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setLegalModalOpen(false);
-      setContinueSignUpAfterLegal(false);
-    };
-
-    document.addEventListener("keydown", onEscape);
-    return () => {
-      document.removeEventListener("keydown", onEscape);
-    };
-  }, [legalModalOpen]);
-
   function buildAuthCallbackUrl(nextTargetPath = POST_LOGIN_PATH) {
     const params = new URLSearchParams({ next: nextTargetPath });
     if (invitePoolId) params.set("invitePoolId", invitePoolId);
     return `${window.location.origin}/auth/callback?${params.toString()}`;
   }
 
-  function openLegalModal(continueAfterAccept: boolean) {
-    setLegalModalOpen(true);
-    setContinueSignUpAfterLegal(continueAfterAccept);
+  function showError(message: string) {
+    setStatus("error");
+    setMsg(friendlyAuthError(message));
   }
 
-  function closeLegalModal() {
-    setLegalModalOpen(false);
-    setContinueSignUpAfterLegal(false);
+  function switchMode(nextMode: Mode) {
+    setMode(nextMode);
+    setMsg("");
+    setStatus("idle");
+    setAwaitingConfirmation(false);
   }
 
   async function resendConfirmation() {
@@ -121,19 +128,19 @@ export default function LoginClient() {
     });
 
     if (error) {
-      setStatus("error");
-      setMsg(error.message);
+      showError(error.message);
       return;
     }
 
     setStatus("success");
-    setMsg("Confirmation email sent. Check your inbox and spam folder.");
+    setMsg("We sent another confirmation email. Check your inbox and spam folder.");
   }
 
   async function sendPasswordReset() {
     if (!email) {
       setStatus("error");
-      setMsg("Enter your email first, then click Forgot password.");
+      setMsg("Enter your email above, then select “Forgot password?” again.");
+      emailInputRef.current?.focus();
       return;
     }
 
@@ -145,15 +152,12 @@ export default function LoginClient() {
     });
 
     if (error) {
-      setStatus("error");
-      setMsg(error.message);
+      showError(error.message);
       return;
     }
 
     setStatus("success");
-    setMsg(
-      "Password reset email sent. Open the link in your email to set a new password.",
-    );
+    setMsg("Check your email for a link to reset your password.");
   }
 
   async function submitSignUp() {
@@ -169,8 +173,7 @@ export default function LoginClient() {
     });
 
     if (error) {
-      setStatus("error");
-      setMsg(error.message);
+      showError(error.message);
       return;
     }
 
@@ -179,18 +182,17 @@ export default function LoginClient() {
 
     setStatus("success");
     if (hasSession) {
-      setMsg("Account created and signed in. Redirecting...");
+      setMsg("Account created. Taking you to bracketball…");
       window.location.replace(POST_LOGIN_PATH);
       return;
     }
 
-    if (hasIdentity) {
-      setMsg("Account created. We sent a confirmation email. Open it to activate your account.");
-    } else {
-      setMsg(
-        "If an account exists for that email, Supabase may not return details for security reasons. Try signing in, or use 'Resend confirmation'.",
-      );
-    }
+    setAwaitingConfirmation(true);
+    setMsg(
+      hasIdentity
+        ? "Account created. Open the confirmation email we just sent to finish signing up."
+        : "If this email already has an account, log in instead. Otherwise, check your inbox for a confirmation email.",
+    );
   }
 
   async function submitSignIn() {
@@ -203,13 +205,12 @@ export default function LoginClient() {
     });
 
     if (error) {
-      setStatus("error");
-      setMsg(error.message);
+      showError(error.message);
       return;
     }
 
     setStatus("success");
-    setMsg("Signed in successfully. Redirecting...");
+    setMsg("Logged in. Taking you to bracketball…");
     window.location.replace(POST_LOGIN_PATH);
   }
 
@@ -217,16 +218,14 @@ export default function LoginClient() {
     e.preventDefault();
 
     if (mode === "sign-up") {
-      setMsg("");
-
       if (password !== confirmPassword) {
         setStatus("error");
-        setMsg("Passwords do not match.");
+        setMsg("The passwords don’t match.");
         return;
       }
       if (!acceptedLegal) {
-        setStatus("idle");
-        openLegalModal(true);
+        setStatus("error");
+        setMsg("Agree to the Terms of service and Privacy policy to create your account.");
         return;
       }
 
@@ -242,404 +241,173 @@ export default function LoginClient() {
     setPassword(suggestedPassword);
     setConfirmPassword(suggestedPassword);
     setStatus("idle");
-    setMsg("Strong password generated. You can use it as-is.");
-  }
-
-  function onAgreeToLegal() {
-    if (!acceptedLegal) return;
-
-    const shouldContinue = continueSignUpAfterLegal;
-    setLegalModalOpen(false);
-    setContinueSignUpAfterLegal(false);
-
-    if (shouldContinue) {
-      void submitSignUp();
-    }
+    setMsg("We filled in a strong password. Save it in your password manager.");
   }
 
   if (!authChecked) {
     return (
-      <main className="page-shell page-card" style={{ maxWidth: 520 }}>
-        <UiLoadingState
-          title="checking session"
-          description="we're confirming whether you're already signed in."
-        />
+      <main className="auth-page">
+        <AuthBar />
+        <div className="auth-column">
+          <UiLoadingState title="Checking your session" description="One moment." />
+        </div>
       </main>
     );
   }
 
+  const isSignUp = mode === "sign-up";
+  const sending = status === "sending";
+  const passwordsMismatch = Boolean(isSignUp && confirmPassword && password !== confirmPassword);
+
   return (
-    <main className="page-shell login-shell court-glow">
-      <div className="back-arrow-row login-back-row">
-        <BackArrowButton fallbackHref="/" />
-      </div>
+    <main className="auth-page">
+      <AuthBar />
 
-      <section className="console-panel login-brand-panel">
-        <div className="login-brand-mark-wrap">
-          <Image
-            src="/bracketball-logo-mark.png"
-            alt="bracketball logo"
-            width={228}
-            height={64}
-            className="login-brand-mark"
-            priority
-          />
-        </div>
-        <h1 className="login-hero-title">draft smarter. climb faster.</h1>
-        <p className="login-hero-copy">
-          Build private pools for the biggest tournaments in sports, draft teams by value, and
-          track every score update in real time.
-        </p>
-        <p className="login-hero-copy">
-          Can you find the perfect draft strategy? Can you build the best combination of picks for
-          upside and consistency? Every draft is a puzzle to optimize, refine, and master.
-        </p>
-
+      <div className="auth-column">
         {invitePoolId ? (
-          <div className="login-context-card" data-tone="invite">
-            You were invited to a pool. Sign in to join and lock in your bracket.
-          </div>
+          <p className="auth-invite">You’ve been invited to a pool. Log in or create an account to join it.</p>
         ) : null}
 
-        <ul className="login-feature-list" aria-label="Platform highlights">
-          <li className="login-feature-item">Live leaderboard refresh and projected finishes.</li>
-          <li className="login-feature-item">
-            Draft strategy mode with team value, popularity insight, and optimization-focused prep.
-          </li>
-          <li className="login-feature-item">Private pool invites with secure account-based access.</li>
-        </ul>
+        <section className="auth-card" aria-labelledby="auth-title">
+          <div className="auth-card-intro">
+            <h1 id="auth-title">{isSignUp ? "Create your account" : "Log in"}</h1>
+            <p>
+              {isSignUp
+                ? "Use your email and a password to save drafts and join pools."
+                : "Welcome back. Log in to see your drafts, pools and standings."}
+            </p>
+          </div>
 
-        <div className="login-brand-links">
-          <Link href={howItWorksHref}>How it works</Link>
-          <span aria-hidden="true">|</span>
-          <Link href="/support">Support</Link>
-          <span aria-hidden="true">|</span>
-          <Link href="/terms">Rules + legal</Link>
-        </div>
-      </section>
+          <div className="auth-tabs" role="group" aria-label="Account">
+            <button type="button" aria-pressed={!isSignUp} onClick={() => switchMode("sign-in")}>
+              Log in
+            </button>
+            <button type="button" aria-pressed={isSignUp} onClick={() => switchMode("sign-up")}>
+              Create account
+            </button>
+          </div>
 
-      <section className="console-panel login-form-card">
-        <h2 className="login-form-title">
-          {mode === "sign-up" ? "Create your account" : "Welcome back"}
-        </h2>
-        <p className="page-subtitle login-form-subtitle">
-          {mode === "sign-up"
-            ? "Create a password so you can sign in quickly from any device."
-            : "Use email + password so you do not need a magic link every time."}
-        </p>
-
-        <div className="login-mode-toggle">
-          <UiButton
-            type="button"
-            onClick={() => {
-              setMode("sign-in");
-              closeLegalModal();
-              setMsg("");
-              setStatus("idle");
-            }}
-            variant={mode === "sign-in" ? "primary" : "ghost"}
-            fullWidth
-          >
-            Sign in
-          </UiButton>
-          <UiButton
-            type="button"
-            onClick={() => {
-              setMode("sign-up");
-              closeLegalModal();
-              setMsg("");
-              setStatus("idle");
-            }}
-            variant={mode === "sign-up" ? "primary" : "ghost"}
-            fullWidth
-          >
-            Create account
-          </UiButton>
-        </div>
-
-        <form onSubmit={onSubmit} className="login-form-fields" autoComplete="on">
-          <UiFormField
-            label="email"
-            htmlFor="email"
-            required
-            helperText="use the email tied to your pools and drafts."
-          >
-            <UiInput
-              ref={emailInputRef}
-              id="email"
-              name="email"
-              type="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="username"
-              inputMode="email"
-              enterKeyHint="next"
-              required
-            />
-          </UiFormField>
-
-          <UiFormField
-            label={mode === "sign-up" ? "new password" : "password"}
-            htmlFor={mode === "sign-up" ? "new-password" : "current-password"}
-            required
-            helperText={
-              mode === "sign-up"
-                ? `minimum ${PASSWORD_MIN_LENGTH} characters.`
-                : "enter your bracketball password."
-            }
-          >
-            <UiInput
-              id={mode === "sign-up" ? "new-password" : "current-password"}
-              name={mode === "sign-up" ? "new-password" : "password"}
-              type="password"
-              placeholder={mode === "sign-up" ? "new password" : "password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={PASSWORD_MIN_LENGTH}
-              autoComplete={mode === "sign-up" ? "new-password" : "current-password"}
-              enterKeyHint={mode === "sign-up" ? "next" : "done"}
-            />
-          </UiFormField>
-
-          {mode === "sign-up" ? (
-            <UiFormField
-              label="confirm password"
-              htmlFor="confirm-password"
-              required
-              error={confirmPassword && password !== confirmPassword ? "passwords do not match." : undefined}
-            >
+          <form onSubmit={onSubmit} className="auth-form" autoComplete="on">
+            <UiFormField label="Email" htmlFor="email">
               <UiInput
-                id="confirm-password"
-                name="confirm-password"
-                type="password"
-                placeholder="confirm new password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
+                ref={emailInputRef}
+                id="email"
+                name="email"
+                type="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="username"
+                inputMode="email"
+                enterKeyHint="next"
                 required
-                minLength={PASSWORD_MIN_LENGTH}
-                autoComplete="new-password"
-                enterKeyHint="done"
-                aria-invalid={Boolean(confirmPassword && password !== confirmPassword)}
               />
             </UiFormField>
-          ) : null}
 
-          {mode === "sign-up" ? (
-            <div className="login-signup-extras">
-              <UiButton
-                type="button"
-                onClick={onGeneratePassword}
-                disabled={status === "sending"}
-                variant="ghost"
-                fullWidth
-              >
-                Generate strong password
-              </UiButton>
-              <UiStatus tone={acceptedLegal ? "success" : "warning"}>
-                <div style={{ fontWeight: 700 }}>
-                  {acceptedLegal ? "Legal agreement accepted." : "Legal agreement required."}
-                </div>
-                <UiButton
-                  type="button"
-                  onClick={() => openLegalModal(false)}
-                  disabled={status === "sending"}
-                  size="sm"
-                  style={{
-                    justifySelf: "start",
-                  }}
-                >
-                  {acceptedLegal ? "Review agreement" : "Review and agree"}
-                </UiButton>
-              </UiStatus>
-            </div>
-          ) : null}
-
-          <UiButton
-            type="submit"
-            disabled={status === "sending"}
-            variant="primary"
-            size="lg"
-            fullWidth
-          >
-            {status === "sending" ? "Working..." : mode === "sign-up" ? "Create account" : "Sign in"}
-          </UiButton>
-        </form>
-
-        {mode === "sign-in" ? (
-          <UiButton
-            type="button"
-            onClick={sendPasswordReset}
-            disabled={status === "sending"}
-            variant="ghost"
-            fullWidth
-            style={{ marginTop: 10 }}
-          >
-            Forgot password?
-          </UiButton>
-        ) : null}
-
-        {mode === "sign-up" ? (
-          <UiButton
-            type="button"
-            onClick={resendConfirmation}
-            disabled={status === "sending" || !email}
-            variant="ghost"
-            fullWidth
-            style={{ marginTop: 10 }}
-          >
-            Resend confirmation email
-          </UiButton>
-        ) : null}
-
-        {process.env.NODE_ENV !== "production" ? (
-          <p style={{ marginTop: 12, opacity: 0.78, fontSize: 13 }}>
-            Local setup note: configure Supabase Email provider and enable Confirm email.
-          </p>
-        ) : null}
-
-        {msg ? (
-          <p
-            className="login-status-message"
-            data-tone={status === "error" ? "error" : status === "success" ? "success" : "neutral"}
-          >
-            {msg}
-          </p>
-        ) : null}
-      </section>
-
-      {mode === "sign-up" && legalModalOpen ? (
-        <div
-          role="presentation"
-          onClick={closeLegalModal}
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "color-mix(in srgb, black 58%, transparent)",
-            display: "grid",
-            placeItems: "center",
-            zIndex: 3000,
-            padding: 16,
-          }}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-label="Accept legal agreement"
-            onClick={(event) => event.stopPropagation()}
-            style={{
-              width: "min(560px, 100%)",
-              borderRadius: 14,
-              border: "1px solid var(--border-color)",
-              background: "var(--surface)",
-              boxShadow: "var(--shadow-lg)",
-              overflow: "hidden",
-            }}
-          >
-            <div
-              style={{
-                padding: "14px 16px",
-                borderBottom: "1px solid var(--border-color)",
-                background: "linear-gradient(135deg, var(--surface-elevated) 0%, var(--surface) 100%)",
-              }}
+            <UiFormField
+              label="Password"
+              htmlFor={isSignUp ? "new-password" : "current-password"}
+              helperText={isSignUp ? `At least ${PASSWORD_MIN_LENGTH} characters.` : undefined}
             >
-              <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>Before you create your account</h2>
-              <p style={{ margin: "6px 0 0", fontSize: 14, opacity: 0.82, lineHeight: 1.4 }}>
-                Please review and accept the legal terms for using bracketball.
-              </p>
+              <UiInput
+                id={isSignUp ? "new-password" : "current-password"}
+                name={isSignUp ? "new-password" : "password"}
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={PASSWORD_MIN_LENGTH}
+                autoComplete={isSignUp ? "new-password" : "current-password"}
+                enterKeyHint={isSignUp ? "next" : "done"}
+              />
+            </UiFormField>
+
+            <div className="auth-field-actions">
+              {isSignUp ? (
+                <button type="button" className="auth-text-button" onClick={onGeneratePassword} disabled={sending}>
+                  Suggest a strong password
+                </button>
+              ) : (
+                <button type="button" className="auth-text-button" onClick={sendPasswordReset} disabled={sending}>
+                  Forgot password?
+                </button>
+              )}
             </div>
 
-            <div style={{ padding: 16, display: "grid", gap: 12 }}>
-              <div
-                style={{
-                  border: "1px solid var(--border-color)",
-                  borderRadius: 10,
-                  padding: 12,
-                  background: "var(--surface-muted)",
-                  fontSize: 14,
-                  lineHeight: 1.45,
-                }}
+            {isSignUp ? (
+              <UiFormField
+                label="Confirm password"
+                htmlFor="confirm-password"
+                error={passwordsMismatch ? "The passwords don’t match." : undefined}
               >
-                <div style={{ fontWeight: 800, marginBottom: 8 }}>Review documents:</div>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
-                  <Link
-                    href="/terms"
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{
-                      padding: "8px 10px",
-                      borderRadius: 8,
-                      border: "1px solid var(--highlight-border)",
-                      background: "var(--highlight)",
-                      color: "var(--primary)",
-                      fontWeight: 800,
-                      textDecoration: "underline",
-                      textUnderlineOffset: 2,
-                    }}
-                  >
-                    Terms of Service
-                  </Link>
-                  <Link
-                    href="/privacy"
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{
-                      padding: "8px 10px",
-                      borderRadius: 8,
-                      border: "1px solid var(--highlight-border)",
-                      background: "var(--highlight)",
-                      color: "var(--primary)",
-                      fontWeight: 800,
-                      textDecoration: "underline",
-                      textUnderlineOffset: 2,
-                    }}
-                  >
-                    Privacy Policy
-                  </Link>
-                </div>
-                By checking the box below, you agree to these documents.
-              </div>
+                <UiInput
+                  id="confirm-password"
+                  name="confirm-password"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  minLength={PASSWORD_MIN_LENGTH}
+                  autoComplete="new-password"
+                  enterKeyHint="done"
+                  aria-invalid={passwordsMismatch}
+                />
+              </UiFormField>
+            ) : null}
 
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: 10,
-                  border: "1px solid var(--border-color)",
-                  borderRadius: 10,
-                  padding: "10px 12px",
-                  background: acceptedLegal ? "var(--success-bg)" : "var(--surface)",
-                }}
-              >
+            {isSignUp ? (
+              <label className="auth-consent">
                 <input
                   type="checkbox"
                   checked={acceptedLegal}
                   onChange={(event) => setAcceptedLegal(event.target.checked)}
-                  style={{ marginTop: 2 }}
+                  required
                 />
-                <span style={{ fontSize: 14, lineHeight: 1.35 }}>
-                  I agree to bracketball&apos;s Terms of Service and Privacy Policy.
+                <span>
+                  I agree to the{" "}
+                  <Link href="/terms" target="_blank" rel="noreferrer">
+                    Terms of service
+                  </Link>{" "}
+                  and{" "}
+                  <Link href="/privacy" target="_blank" rel="noreferrer">
+                    Privacy policy
+                  </Link>
+                  .
                 </span>
               </label>
+            ) : null}
 
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
-                <UiButton type="button" onClick={closeLegalModal} disabled={status === "sending"}>
-                  Not now
-                </UiButton>
-                <UiButton
+            <UiButton type="submit" disabled={sending} variant="primary" size="lg" fullWidth>
+              {sending ? "One moment…" : isSignUp ? "Create account" : "Log in"}
+            </UiButton>
+          </form>
+
+          {msg ? (
+            <div
+              className="auth-message"
+              data-tone={status === "error" ? "error" : status === "success" ? "success" : "neutral"}
+              role={status === "error" ? "alert" : "status"}
+            >
+              {msg}
+              {isSignUp && awaitingConfirmation ? (
+                <button
                   type="button"
-                  onClick={onAgreeToLegal}
-                  disabled={!acceptedLegal || status === "sending"}
-                  variant="primary"
+                  className="auth-text-button"
+                  onClick={resendConfirmation}
+                  disabled={sending || !email}
                 >
-                  {continueSignUpAfterLegal ? "Agree and create account" : "Agree"}
-                </UiButton>
-              </div>
+                  Resend confirmation email
+                </button>
+              ) : null}
             </div>
-          </section>
-        </div>
-      ) : null}
+          ) : null}
+        </section>
+
+        <nav className="auth-links" aria-label="Help">
+          <Link href={howItWorksHref}>How it works</Link>
+          <Link href="/support">Support</Link>
+        </nav>
+      </div>
     </main>
   );
 }
