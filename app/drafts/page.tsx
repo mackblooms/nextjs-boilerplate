@@ -1,23 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { draftLibraryLockMessage, isDraftLibraryLocked } from "@/lib/draftLock";
 import { supabase } from "@/lib/supabaseClient";
 import { defaultDraftName, isMissingSavedDraftTablesError, type SavedDraftRow } from "@/lib/savedDrafts";
-import {
-  UiButton,
-  UiCard,
-  UiEmptyState,
-  UiFormField,
-  UiInput,
-  UiLinkButton,
-  UiLoadingState,
-  UiStatus,
-  UiTooltip,
-} from "../components/ui/primitives";
-import { competitionPath, getCompetition, normalizeCompetitionSlug, type CompetitionSlug } from "@/lib/competitions";
+import { UiButton, UiEmptyState, UiErrorState, UiInput, UiLoadingState, UiStatus } from "../components/ui/primitives";
+import { competitionPath, getCompetition, type CompetitionSlug } from "@/lib/competitions";
+import { resolveActiveCompetitionFromLocation } from "@/lib/activeCompetition";
+import AuthBar from "../login/AuthBar";
 import { canUseLegacyMarchMadnessFallback, isMissingCompetitionSlugColumn } from "@/lib/competitionData";
 
 type DraftRow = Pick<SavedDraftRow, "id" | "name" | "created_at" | "updated_at">;
@@ -71,29 +63,17 @@ function TrashIcon() {
   );
 }
 
-function PencilIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="17"
-      height="17"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M12 20h9" />
-      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-    </svg>
-  );
-}
-
 function DraftsPageContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const competitionSlug = normalizeCompetitionSlug(searchParams.get("competition"));
+  const pathname = usePathname();
+  // URL first, then the competition the user last viewed.
+  const competitionSlug = useMemo(
+    () => resolveActiveCompetitionFromLocation(pathname, searchParams),
+    [pathname, searchParams],
+  );
+  const [reloadKey, setReloadKey] = useState(0);
+  const [loadError, setLoadError] = useState(false);
   const competition = getCompetition(competitionSlug);
   const returnPoolId = searchParams.get("returnPoolId")?.trim() ?? "";
   const [loading, setLoading] = useState(true);
@@ -113,13 +93,13 @@ function DraftsPageContent() {
     const load = async () => {
       setLoading(true);
       setMessage("");
+      setLoadError(false);
 
       const { data: authData } = await supabase.auth.getUser();
       const user = authData.user;
       if (!user) {
         setUserId(null);
         setLoading(false);
-        setMessage("Please log in to view your drafts.");
         return;
       }
 
@@ -146,12 +126,12 @@ function DraftsPageContent() {
       }
 
       if (draftErr) {
+        console.warn(
+          isMissingSavedDraftTablesError(draftErr.message) ? "Saved drafts tables missing:" : "Drafts failed to load:",
+          draftErr.message,
+        );
         setLoading(false);
-        if (isMissingSavedDraftTablesError(draftErr.message)) {
-          setMessage("Saved drafts are not migrated yet. Run db/migrations/20260316_saved_drafts.sql.");
-          return;
-        }
-        setMessage(draftErr.message);
+        setLoadError(true);
         return;
       }
 
@@ -172,8 +152,9 @@ function DraftsPageContent() {
           .in("draft_id", nextDrafts.map((row) => row.id));
 
         if (pickErr) {
+          console.warn("Draft pick counts failed to load:", pickErr.message);
           setLoading(false);
-          setMessage(pickErr.message);
+          setLoadError(true);
           return;
         }
 
@@ -190,7 +171,7 @@ function DraftsPageContent() {
     };
 
     void load();
-  }, [competitionSlug]);
+  }, [competitionSlug, reloadKey]);
 
   async function createDraft() {
     if (isDraftLibraryLocked(competitionSlug)) {
@@ -199,7 +180,7 @@ function DraftsPageContent() {
     }
 
     if (!userId) {
-      setMessage("Please log in first.");
+      setMessage("Log in to create a draft.");
       return;
     }
 
@@ -221,8 +202,8 @@ function DraftsPageContent() {
       setCreating(false);
       setMessage(
         isMissingCompetitionSlugColumn(error?.message)
-          ? "World Cup setup is not installed in the database yet. Run db/migrations/20260531_world_cup_competitions.sql in the Supabase SQL Editor, then try again."
-          : error?.message ?? "Failed to create draft.",
+          ? "Drafts for this competition aren’t available yet."
+          : "We couldn’t create the draft. Try again.",
       );
       return;
     }
@@ -250,7 +231,7 @@ function DraftsPageContent() {
   }
 
   async function deleteDraft(draftId: string, draftName: string) {
-    const ok = window.confirm(`Delete "${draftName}"?`);
+    const ok = window.confirm(`Delete "${draftName}"? This also removes it from any pools it’s entered in.`);
     if (!ok) return;
 
     setDeletingDraftId(draftId);
@@ -260,7 +241,7 @@ function DraftsPageContent() {
     const token = sessionData.session?.access_token;
     if (!token) {
       setDeletingDraftId(null);
-      setMessage("Please log in first.");
+      setMessage("Log in to delete drafts.");
       return;
     }
 
@@ -276,7 +257,7 @@ function DraftsPageContent() {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) {
       setDeletingDraftId(null);
-      setMessage(body.error ?? "Failed to delete draft.");
+      setMessage(body.error ?? "We couldn’t delete the draft. Try again.");
       return;
     }
 
@@ -291,123 +272,83 @@ function DraftsPageContent() {
   }
 
   const hasDrafts = useMemo(() => drafts.length > 0, [drafts]);
-
-  if (loading) {
-    return (
-      <main className="page-shell page-shell--stack" style={{ maxWidth: 960 }}>
-        <h1 className="page-title" style={{ fontSize: 30, fontWeight: 900 }}>
-          {competition.shortName} Drafts
-        </h1>
-        <UiLoadingState
-          title="loading drafts"
-          description="we're pulling your saved teams and pick counts."
-        />
-      </main>
-    );
-  }
+  const messageTone = /^(Created|Deleted)/.test(message) ? "success" : "error";
 
   return (
-    <main className="page-shell page-shell--stack drafts-shell" style={{ maxWidth: 960 }}>
-      <section
-        className="page-surface drafts-command-bar"
-        style={{
-          border: "1px solid var(--border-color)",
-          background: "var(--surface)",
-        }}
-      >
-        <div className="drafts-command-head">
-          <div className="drafts-title-stack">
-            <span className="match-kicker">{competition.sport}</span>
-            <h1>{competition.shortName} Drafts</h1>
-            <span>{drafts.length} saved</span>
-          </div>
-          <UiLinkButton
-            href={competitionPath("/pools", competitionSlug)}
-            variant="secondary"
-            className="native-hidden"
-          >
-            Open Pools
-          </UiLinkButton>
+    <main className="pools-page">
+      <AuthBar />
+      <header className="pools-header">
+        <div>
+          <h1>Drafts</h1>
+          <p title={draftsLocked ? lockMessage : undefined}>
+            {competition.shortName}
+            {userId && !loading ? ` · ${drafts.length} saved` : ""}
+            {draftsLocked ? " · Drafts closed" : ""}
+          </p>
         </div>
+        <Link href={competitionPath("/pools", competitionSlug)} className="ui-btn ui-btn--md ui-btn--secondary">
+          Go to pools
+        </Link>
+      </header>
 
-        <div
-          className="native-only-draft-actions"
-          style={{
-            display: "none",
-            gap: 8,
-            justifyContent: "flex-end",
-            alignItems: "center",
+      {userId && !draftsLocked ? (
+        <form
+          className="drafts-create"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void createDraft();
           }}
         >
-          <Link
-            href={competitionPath("/pools", competitionSlug)}
-            className="native-only-icon-action"
-            aria-label="Open pools"
-            title="Open pools"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true" style={{ width: 19, height: 19 }}>
-              <circle cx="9" cy="9" r="2.7" fill="none" stroke="currentColor" strokeWidth="1.8" />
-              <circle cx="16.2" cy="10" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.8" />
-              <path
-                d="M4.8 18.4c.5-2.7 2.7-4.4 5.4-4.4s4.9 1.7 5.4 4.4"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              />
-              <path
-                d="M14.4 15.2c2.1.2 3.8 1.4 4.5 3.2"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              />
-            </svg>
-          </Link>
-          <button
-            type="button"
-            onClick={() => void createDraft()}
-            disabled={creating || draftsLocked}
-            className="native-only-icon-action native-only-icon-action--primary"
-            aria-label={creating ? "Creating draft" : draftsLocked ? "Drafts locked" : "Create draft"}
-            title={creating ? "Creating draft" : draftsLocked ? "Drafts locked" : "Create draft"}
-          >
-            <span aria-hidden="true" style={{ fontSize: 26, fontWeight: 800, lineHeight: 1 }}>
-              +
-            </span>
-          </button>
-        </div>
-
-        {draftsLocked ? <p className="drafts-lock-message">{lockMessage}</p> : null}
-
-        <div className="drafts-create-row">
-          <UiFormField
-            label="draft name"
-            htmlFor="new-draft-name"
-            helperText="leave blank to use the next default draft name."
-          >
+          <label htmlFor="new-draft-name">New draft</label>
+          <div className="drafts-create-row">
             <UiInput
               id="new-draft-name"
               value={newDraftName}
               onChange={(event) => setNewDraftName(event.target.value)}
-              disabled={draftsLocked || creating}
+              disabled={creating}
               placeholder={defaultDraftName(drafts.length + 1)}
+              maxLength={80}
             />
-          </UiFormField>
-          <UiButton
-            type="button"
-            onClick={() => void createDraft()}
-            disabled={creating || draftsLocked}
-            variant={draftsLocked ? "ghost" : "primary"}
-            className="native-hidden"
-          >
-            {creating ? "Creating..." : draftsLocked ? "Drafts Locked" : "Create Draft"}
-          </UiButton>
-        </div>
-      </section>
+            <UiButton type="submit" disabled={creating} variant="primary">
+              {creating ? "Creating…" : "Create draft"}
+            </UiButton>
+          </div>
+          <p className="drafts-create-hint">Leave the name blank to use “{defaultDraftName(drafts.length + 1)}”.</p>
+        </form>
+      ) : null}
 
-      {hasDrafts ? (
-        <section className="drafts-list">
+      {message ? (
+        <UiStatus role="status" aria-live="polite" tone={messageTone}>
+          {message}
+        </UiStatus>
+      ) : null}
+
+      {loading ? (
+        <UiLoadingState title="Loading your drafts" description="One moment." />
+      ) : !userId ? (
+        <UiEmptyState
+          as="div"
+          title="Log in to see your drafts"
+          description="Drafts you save will show up here."
+          actions={
+            <Link href="/login" className="ui-btn ui-btn--md ui-btn--primary">
+              Log in
+            </Link>
+          }
+        />
+      ) : loadError ? (
+        <UiErrorState
+          as="div"
+          title="We couldn’t load your drafts"
+          description="Check your connection and try again."
+          actions={
+            <button type="button" className="ui-btn ui-btn--md ui-btn--secondary" onClick={() => setReloadKey((key) => key + 1)}>
+              Try again
+            </button>
+          }
+        />
+      ) : hasDrafts ? (
+        <ul className="pools-list">
           {drafts.map((draft) => {
             const draftHref = returnPoolId
               ? competitionPathWithParams(`/drafts/${draft.id}`, competitionSlug, { returnPoolId })
@@ -415,100 +356,52 @@ function DraftsPageContent() {
             const enterPoolHref = returnPoolId
               ? competitionPathWithParams(`/pool/${returnPoolId}/draft`, competitionSlug, { draftId: draft.id })
               : competitionPath("/pools", competitionSlug);
+            const pickCount = pickCountByDraft[draft.id] ?? 0;
 
             return (
-            <UiCard
-              as="article"
-              className="drafts-draft-card drafts-draft-row"
-              key={draft.id}
-              style={{
-                position: "relative",
-              }}
-            >
-              <Link
-                href={draftHref}
-                className="drafts-draft-primary"
-                title={`Open ${draft.name}`}
-              >
-                <span className="drafts-draft-name">
-                  {draft.name}
-                </span>
-                <span className="drafts-draft-meta">
-                  {pickCountByDraft[draft.id] ?? 0} teams selected - updated {formatUpdatedAt(draft.updated_at)}
-                </span>
-              </Link>
-
-              <div className="drafts-draft-actions">
-                <UiTooltip content="edit this draft">
-                  <UiLinkButton
-                    href={draftHref}
-                    aria-label={`Edit ${draft.name}`}
-                    size="sm"
-                    style={{
-                      width: 40,
-                      height: 40,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      padding: 0,
-                    }}
-                  >
-                    <PencilIcon />
-                  </UiLinkButton>
-                </UiTooltip>
-                <UiLinkButton
-                  href={enterPoolHref}
-                  className="drafts-enter-action"
-                >
-                  {returnPoolId ? "Enter in Pool" : "Join Pool(s)"}
-                </UiLinkButton>
-                <UiTooltip content={deletingDraftId === draft.id ? "deleting draft" : "delete this draft"}>
-                  <UiButton
+              <li key={draft.id} className="pools-row">
+                <Link href={draftHref} className="pools-row-main">
+                  <strong>{draft.name}</strong>
+                  <span>
+                    {pickCount} {pickCount === 1 ? "team" : "teams"} · Updated {formatUpdatedAt(draft.updated_at)}
+                  </span>
+                </Link>
+                <div className="pools-row-actions">
+                  <Link href={draftHref} className="ui-btn ui-btn--sm ui-btn--secondary">
+                    {draftsLocked ? "View" : "Edit"}
+                  </Link>
+                  {draftsLocked && !returnPoolId ? null : (
+                    <Link href={enterPoolHref} className="ui-btn ui-btn--sm ui-btn--primary">
+                      {returnPoolId ? "Enter in pool" : "Enter in a pool"}
+                    </Link>
+                  )}
+                  <button
                     type="button"
+                    className="home-draft-icon-button"
+                    data-tone="danger"
                     onClick={() => void deleteDraft(draft.id, draft.name)}
                     disabled={deletingDraftId === draft.id}
                     aria-label={deletingDraftId === draft.id ? `Deleting ${draft.name}` : `Delete ${draft.name}`}
-                    variant="danger"
-                    size="sm"
-                    style={{
-                      width: 40,
-                      height: 40,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
+                    title="Delete"
                   >
                     <TrashIcon />
-                  </UiButton>
-                </UiTooltip>
-              </div>
-            </UiCard>
-          );
+                  </button>
+                </div>
+              </li>
+            );
           })}
-        </section>
+        </ul>
       ) : (
         <UiEmptyState
-          aria-label="no drafts"
-          title="no drafts yet"
-          description="create one above, then add teams and enter it into a pool."
+          as="div"
+          title="No drafts yet"
+          description={
+            draftsLocked
+              ? "Drafts for this competition are closed."
+              : "Create a draft above, pick your teams, then enter it in a pool."
+          }
         />
       )}
-
-      {message ? (
-        <UiStatus
-          role="status"
-          aria-live="polite"
-          tone={
-            message.toLowerCase().includes("failed") ||
-            message.toLowerCase().includes("missing") ||
-            message.toLowerCase().includes("error")
-              ? "error"
-              : "success"
-          }
-        >
-          {message}
-        </UiStatus>
-      ) : null}
     </main>
   );
 }

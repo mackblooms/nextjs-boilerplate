@@ -16,13 +16,12 @@ import {
   type DraftableTeam,
 } from "@/lib/draftRules";
 import { isMissingSavedDraftTablesError } from "@/lib/savedDrafts";
-import { competitionPath, normalizeCompetitionSlug, type CompetitionSlug } from "@/lib/competitions";
+import { competitionPath, getCompetition, normalizeCompetitionSlug, type CompetitionSlug } from "@/lib/competitions";
 import { canUseLegacyMarchMadnessFallback } from "@/lib/competitionData";
 import { toSchoolDisplayName } from "@/lib/teamNames";
 import { getWorldCupTierForCost, withWorldCupDraftCost } from "@/lib/worldCupRules";
-import DraftScoringNotice from "../../components/DraftScoringNotice";
 import WorldCupTeamLabel from "../../components/WorldCupTeamLabel";
-import { UiButton, UiCard, UiFormField, UiInput, UiLoadingState, UiStatus, UiTooltip } from "../../components/ui/primitives";
+import { UiButton, UiEmptyState, UiFormField, UiInput, UiLoadingState, UiStatus } from "../../components/ui/primitives";
 
 type DraftRow = {
   id: string;
@@ -54,6 +53,8 @@ type LinkedPoolEntry = {
   entryIds: string[];
 };
 
+const LOAD_ERROR_MESSAGE = "We couldn’t load this draft. Check your connection and refresh the page.";
+
 function sameSet(a: Set<string>, b: Set<string>) {
   if (a.size !== b.size) return false;
   for (const value of a) {
@@ -75,28 +76,6 @@ function competitionPathWithParams(
 
 function isTeamRow(value: TeamRow | undefined): value is TeamRow {
   return Boolean(value);
-}
-
-function TrashIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width={17}
-      height={17}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M3 6h18" />
-      <path d="M8 6V4h8v2" />
-      <path d="M19 6l-1 14H6L5 6" />
-      <path d="M10 11v6" />
-      <path d="M14 11v6" />
-    </svg>
-  );
 }
 
 export default function DraftDetailPage() {
@@ -197,7 +176,7 @@ export default function DraftDetailPage() {
 
       if (!user) {
         setLoading(false);
-        setMessage("Please log in first.");
+        setMessage("Log in to see this draft.");
         return;
       }
 
@@ -222,16 +201,17 @@ export default function DraftDetailPage() {
       if (draftErr) {
         setLoading(false);
         if (isMissingSavedDraftTablesError(draftErr.message)) {
-          setMessage("Saved drafts are not migrated yet. Run db/migrations/20260316_saved_drafts.sql.");
+          setMessage("Saved drafts aren’t available right now. Try again later.");
           return;
         }
-        setMessage(draftErr.message);
+        console.warn("Draft failed to load:", draftErr.message);
+        setMessage(LOAD_ERROR_MESSAGE);
         return;
       }
 
       if (!draftRow) {
         setLoading(false);
-        setMessage("Draft not found.");
+        setMessage("We couldn’t find this draft. It may have been deleted.");
         return;
       }
 
@@ -253,8 +233,9 @@ export default function DraftDetailPage() {
       }
 
       if (gameErr) {
+        console.warn("Games failed to load:", gameErr.message);
         setLoading(false);
-        setMessage(gameErr.message);
+        setMessage(LOAD_ERROR_MESSAGE);
         return;
       }
 
@@ -284,8 +265,9 @@ export default function DraftDetailPage() {
         teamErr = fallback.error;
       }
       if (teamErr) {
+        console.warn("Teams failed to load:", teamErr.message);
         setLoading(false);
-        setMessage(teamErr.message);
+        setMessage(LOAD_ERROR_MESSAGE);
         return;
       }
       const normalizedTeamRows = ((teamRows ?? []) as TeamRow[]).map((team) =>
@@ -299,8 +281,9 @@ export default function DraftDetailPage() {
         .eq("draft_id", draftId);
 
       if (pickErr) {
+        console.warn("Draft picks failed to load:", pickErr.message);
         setLoading(false);
-        setMessage(pickErr.message);
+        setMessage(LOAD_ERROR_MESSAGE);
         return;
       }
 
@@ -309,7 +292,7 @@ export default function DraftDetailPage() {
       setSavedSelected(new Set(picked));
 
       if (nextCompetitionSlug === "march-madness" && r64TeamIds.length === 0) {
-        setMessage("Tournament field is still TBD. Draftable teams will populate once R64 teams are assigned.");
+        setMessage("The tournament field isn’t set yet. Teams will appear here once it is.");
       }
 
       setLoading(false);
@@ -528,416 +511,306 @@ export default function DraftDetailPage() {
     setMessage(`Removed "${draftName || "draft"}" from ${poolName}.`);
   }
 
+  const competition = getCompetition(competitionSlug);
+  const draftsListHref = returnPoolId
+    ? competitionPathWithParams("/drafts", competitionSlug, { returnPoolId })
+    : competitionPath("/drafts", competitionSlug);
+  const messageTone: "success" | "info" | "error" =
+    /^(Draft saved|Removed)/.test(message) && !message.includes("but ")
+      ? "success"
+      : message === lockMessage || message.startsWith("The tournament field")
+        ? "info"
+        : "error";
+  const spent = summary.totalCost;
+  const saveLabel = saving ? "Saving…" : draftsLocked ? "Drafts closed" : hasUnsavedChanges ? "Save draft" : "Saved";
+  const saveDisabled = saving || draftsLocked || !hasUnsavedChanges || !summary.isValid;
+  const teamMeta = (team: TeamRow) =>
+    competitionSlug === "world-cup"
+      ? `${getWorldCupTierForCost(team.cost)?.name ?? "World Cup"} tier`
+      : `Seed ${team.seed}`;
+  const teamName = (team: TeamRow) =>
+    competitionSlug === "world-cup" ? (
+      <WorldCupTeamLabel name={team.name} logoUrl={team.logo_url} />
+    ) : (
+      toSchoolDisplayName(team.name)
+    );
+
   if (loading) {
     return (
-      <main className="page-shell page-shell--stack" style={{ maxWidth: 1050 }}>
-        <h1 className="page-title" style={{ fontSize: 28, fontWeight: 900 }}>
-          Draft
-        </h1>
-        <UiLoadingState
-          style={{ marginTop: 12 }}
-          title="loading draft"
-          description="we're pulling your picks, linked pools, and available teams."
-        />
+      <main className="draft-editor">
+        <UiLoadingState title="Loading your draft" description="One moment." />
       </main>
     );
   }
 
   return (
-    <main className="page-shell page-shell--stack" style={{ maxWidth: 1100 }}>
-      <DraftScoringNotice competitionSlug={competitionSlug} />
-      <section
-        className="page-surface"
-        style={{
-          border: "1px solid var(--border-color)",
-          borderRadius: 14,
-          background: "var(--surface)",
-          padding: 14,
-          display: "grid",
-          gap: 10,
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-start",
-            gap: 12,
-            flexWrap: "wrap",
-          }}
-        >
-          <div style={{ display: "grid", gap: 6 }}>
-            <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>{draftName || "draft"}</h1>
-            <p style={{ margin: 0, opacity: 0.8 }}>
-              {draftsLocked ? lockMessage : "Edit your teams and save this draft."}
-            </p>
-          </div>
-          <UiTooltip content={deleting ? "deleting draft" : "delete this draft"}>
-            <UiButton
-              type="button"
-              onClick={() => void deleteDraft()}
-              disabled={deleting}
-              variant="danger"
-              aria-label={deleting ? `Deleting ${draftName}` : `Delete ${draftName}`}
-              style={{
-                width: 42,
-                height: 42,
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                padding: 0,
-              }}
-            >
-              <TrashIcon />
-            </UiButton>
-          </UiTooltip>
-        </div>
-
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
-          <UiFormField
-            label="draft name"
-            htmlFor="draft-name"
-            helperText="rename the saved draft before entering it in pools."
-            style={{ width: "min(400px, 100%)" }}
-          >
-            <UiInput
-              id="draft-name"
-              value={renameValue}
-              onChange={(event) => setRenameValue(event.target.value)}
-              disabled={draftsLocked || saving}
-              placeholder="draft name"
-            />
-          </UiFormField>
-          <UiButton
-            type="button"
-            onClick={() => void saveDraft()}
-            disabled={saving || draftsLocked || !hasUnsavedChanges || !summary.isValid}
-            variant={draftsLocked ? "ghost" : "primary"}
-          >
-            {saving ? "saving..." : draftsLocked ? "draft locked" : "save draft"}
-          </UiButton>
-        </div>
-      </section>
-
-      <section
-        className="page-surface"
-        style={{
-          border: "1px solid var(--border-color)",
-          borderRadius: 14,
-          background: "var(--surface)",
-          padding: 14,
-          display: "grid",
-          gap: 10,
-        }}
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+    <main className="draft-editor">
+      <header className="draft-editor-header">
+        <Link href={draftsListHref} className="draft-back">
+          ← All drafts
+        </Link>
+        <div className="draft-editor-title">
           <div>
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Pool entries</h2>
-            <p style={{ margin: "4px 0 0", opacity: 0.78, fontSize: 13 }}>
-              {linkedPoolsLoading
-                ? "Loading pool entries..."
-                : linkedPools.length > 0
-                  ? `${linkedPools.length} pool${linkedPools.length === 1 ? "" : "s"} using this draft`
-                  : "This draft is not entered in any pools."}
-            </p>
-            <p className="ui-field-helper" style={{ marginTop: 4 }}>
-              linked entries update when you save this draft, so pool standings stay attached to your latest picks.
+            <h1>{draftName || "Draft"}</h1>
+            <p>
+              {competition.shortName} ·{" "}
+              {draftsLocked ? lockMessage : `Pick teams within the ${DRAFT_BUDGET}-point budget, then save.`}
             </p>
           </div>
-          <UiTooltip content="refresh linked pool entries">
-            <UiButton
+          <div className="draft-editor-actions">
+            <button
               type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => void loadLinkedPools(true)}
-              disabled={linkedPoolsLoading}
+              className="auth-text-button"
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent("bb:open-how-it-works", { detail: { competitionSlug } }))
+              }
             >
-              {linkedPoolsLoading ? "Refreshing..." : "Refresh"}
-            </UiButton>
-          </UiTooltip>
+              How scoring works
+            </button>
+            <button type="button" className="draft-delete" onClick={() => void deleteDraft()} disabled={deleting}>
+              {deleting ? "Deleting…" : "Delete draft"}
+            </button>
+          </div>
         </div>
+      </header>
 
-        {linkedPools.length > 0 ? (
-          <div style={{ display: "grid", gap: 8 }}>
-            {linkedPools.map((entry) => (
-              <div
-                key={entry.poolId}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: "10px 12px",
-                  border: "1px solid var(--border-color)",
-                  borderRadius: 10,
-                  background: "var(--surface-muted)",
-                  flexWrap: "wrap",
-                }}
-              >
-                <div style={{ display: "grid", gap: 2, minWidth: 0 }}>
-                  <Link
-                    href={competitionPath(`/pool/${entry.poolId}`, entry.competitionSlug)}
-                    style={{
-                      color: "inherit",
-                      fontWeight: 900,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {entry.poolName ?? "Pool"}
-                  </Link>
-                  <span style={{ fontSize: 12, opacity: 0.72 }}>
-                    {entry.entryIds.length} entr{entry.entryIds.length === 1 ? "y" : "ies"}
-                  </span>
-                </div>
-                <UiButton
-                  type="button"
-                  variant="danger"
-                  size="sm"
-                  onClick={() => void removeDraftFromPool(entry)}
-                  disabled={removingPoolId === entry.poolId}
-                >
-                  {removingPoolId === entry.poolId ? "Removing..." : "Remove from Pool"}
-                </UiButton>
-              </div>
-            ))}
+      {message ? (
+        <UiStatus role="status" aria-live="polite" tone={messageTone}>
+          {message}
+        </UiStatus>
+      ) : null}
+
+      <div className="draft-editor-layout">
+        <section className="draft-team-panel" aria-labelledby="draft-teams-title">
+          <div className="draft-panel-head">
+            <h2 id="draft-teams-title">Teams</h2>
+            <span>{selected.size} selected</span>
           </div>
-        ) : null}
-      </section>
 
-      <section className="draft-editor-layout">
-        <UiCard
-          as="div"
-          style={{
-            display: "grid",
-            gap: 8,
-          }}
-        >
-          <div style={{ display: "grid", gap: 3 }}>
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>available teams</h2>
-            <p className="ui-field-helper">
-              check teams to add them to your draft; the summary tells you when your picks are valid.
-            </p>
-          </div>
-          {teams.map((team) => {
-            const checked = selected.has(team.id);
-            return (
-              <article
-                key={team.id}
-                className="draft-team-row"
-                data-selected={checked ? "true" : "false"}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: "10px 12px",
-                  border: "1px solid var(--border-color)",
-                  borderRadius: 10,
-                }}
-              >
-                <label style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, cursor: "pointer" }}>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleTeam(team.id)}
-                    disabled={draftsLocked || saving}
-                  />
-                  <div style={{ minWidth: 0 }}>
-                    {competitionSlug === "world-cup" ? (
-                      <WorldCupTeamLabel
-                        name={team.name}
-                        logoUrl={team.logo_url}
-                        nameStyle={{ fontWeight: 800 }}
-                      />
-                    ) : (
-                      <div style={{ fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis" }}>
-                        {toSchoolDisplayName(team.name)}
-                      </div>
-                    )}
-                    <div style={{ fontSize: 12, opacity: 0.75 }}>
-                      {competitionSlug === "world-cup"
-                        ? `${getWorldCupTierForCost(team.cost)?.name ?? "world cup"} tier`
-                        : `seed ${team.seed}`}
-                    </div>
-                  </div>
-                </label>
-
-                <div className="draft-team-actions">
-                  <UiTooltip content="view team scoring details">
+          {teams.length === 0 ? (
+            <UiEmptyState
+              as="div"
+              title="Teams aren’t available yet"
+              description="Teams appear here once the field is set."
+            />
+          ) : (
+            <ul className="draft-team-list">
+              {teams.map((team) => {
+                const checked = selected.has(team.id);
+                const inputId = `team-${team.id}`;
+                return (
+                  <li key={team.id} className="draft-team-row" data-selected={checked}>
+                    <input
+                      id={inputId}
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleTeam(team.id)}
+                      disabled={draftsLocked || saving}
+                    />
+                    <label htmlFor={inputId} className="draft-team-name">
+                      <strong>{teamName(team)}</strong>
+                      <span>{teamMeta(team)}</span>
+                    </label>
+                    <span className="draft-team-cost num">
+                      {team.cost}
+                      <small> pts</small>
+                    </span>
                     <button
                       type="button"
                       onClick={() => setInspectedTeam(team)}
-                      className="draft-team-detail-button"
+                      className="draft-team-detail"
+                      aria-label={`Details for ${toSchoolDisplayName(team.name)}`}
                     >
                       Details
                     </button>
-                  </UiTooltip>
-                  <div style={{ fontWeight: 900 }}>{team.cost}</div>
-                </div>
-              </article>
-            );
-          })}
-        </UiCard>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
 
-        <aside
-          className="draft-editor-summary ui-card"
-          style={{
-            display: "grid",
-            gap: 10,
-            position: "sticky",
-            top: 16,
-            height: "fit-content",
-          }}
-        >
-          <div style={{ fontWeight: 900, fontSize: 18 }}>summary</div>
-          <p className="ui-field-helper">
-            use this panel as your guardrail: stay under budget and satisfy the competition limits before saving.
-          </p>
+        <aside className="draft-summary" aria-label="Draft summary">
+          <section className="draft-summary-card" id="draft-save">
+            <UiFormField label="Draft name" htmlFor="draft-name">
+              <UiInput
+                id="draft-name"
+                value={renameValue}
+                onChange={(event) => setRenameValue(event.target.value)}
+                disabled={draftsLocked || saving}
+                maxLength={80}
+              />
+            </UiFormField>
 
-          <div style={{ display: "grid", gap: 8, fontSize: 14 }}>
-            <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <span>total cost</span>
-              <b>{summary.totalCost}</b>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <span>remaining</span>
-              <b>{summary.remaining}</b>
-            </div>
-            {competitionSlug === "march-madness" ? (
-              <>
-                <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <span>1-seeds</span>
-                  <b>{summary.count1}/{MAX_1_SEEDS}</b>
-                </div>
-                <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <span>2-seeds</span>
-                  <b>{summary.count2}/{MAX_2_SEEDS}</b>
-                </div>
-                <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <span>14-16 seeds</span>
-                  <b>{summary.count141516}/{MAX_14_TO_16_SEEDS}</b>
-                </div>
-              </>
-            ) : (
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span>gold+ teams</span>
-                <b>{summary.countWorldCupElite}/{WORLD_CUP_MAX_ELITE_TEAMS}</b>
+            <div className="draft-budget">
+              <div>
+                <span>Spent</span>
+                <strong className="num">{spent}</strong>
               </div>
-            )}
-          </div>
-
-          <UiStatus tone={summary.isValid ? "success" : "error"}>
-            {summary.isValid ? "draft is valid" : summary.error ?? "draft is invalid"}
-          </UiStatus>
-
-          <UiButton
-            type="button"
-            onClick={() => void saveDraft()}
-            disabled={saving || draftsLocked || !hasUnsavedChanges || !summary.isValid}
-            variant={draftsLocked ? "ghost" : "primary"}
-            size="lg"
-            fullWidth
-          >
-            {saving ? "saving..." : draftsLocked ? "draft locked" : "save draft"}
-          </UiButton>
-
-          <div style={{ fontSize: 13, opacity: 0.75 }}>
-            {competitionSlug === "world-cup"
-              ? `rules: draft any number of national teams within the ${DRAFT_BUDGET}-point budget; max ${WORLD_CUP_MAX_ELITE_TEAMS} gold-or-higher teams.`
-              : `rules: budget ${DRAFT_BUDGET}, max ${MAX_1_SEEDS} one-seeds, max ${MAX_2_SEEDS} two-seeds, max ${MAX_14_TO_16_SEEDS} seeds 14-16.`}
-          </div>
-
-          <div style={{ display: "grid", gap: 4 }}>
-            <div style={{ fontWeight: 800, fontSize: 13 }}>selected teams ({selectedTeams.length})</div>
-            <p className="ui-field-helper">
-              these are the teams that will be entered when this draft is attached to a pool.
-            </p>
-            <div style={{ display: "grid", gap: 4 }}>
-              {selectedTeams.slice(0, 18).map((team) => (
-                <div
-                  key={team.id}
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    fontSize: 13,
-                    padding: "6px 8px",
-                    borderRadius: 8,
-                    background: "var(--surface-muted)",
-                  }}
-                >
-                  {competitionSlug === "world-cup" ? (
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-                      <span style={{ flexShrink: 0 }}>({getWorldCupTierForCost(team.cost)?.name ?? "World Cup"})</span>
-                      <WorldCupTeamLabel name={team.name} logoUrl={team.logo_url} />
-                    </span>
-                  ) : (
-                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      ({team.seed}) {toSchoolDisplayName(team.name)}
-                    </span>
-                  )}
-                  <b style={{ marginLeft: 8 }}>{team.cost}</b>
-                </div>
-              ))}
-              {selectedTeams.length > 18 ? (
-                <div style={{ fontSize: 12, opacity: 0.75 }}>+{selectedTeams.length - 18} more teams</div>
-              ) : null}
+              <div>
+                <span>Left</span>
+                <strong className="num" data-negative={summary.remaining < 0}>
+                  {summary.remaining}
+                </strong>
+              </div>
+              <div>
+                <span>Teams</span>
+                <strong className="num">{selected.size}</strong>
+              </div>
             </div>
-          </div>
-        </aside>
-      </section>
+            <progress
+              className="draft-budget-bar"
+              max={DRAFT_BUDGET}
+              value={Math.min(spent, DRAFT_BUDGET)}
+              aria-label={`${spent} of ${DRAFT_BUDGET} points spent`}
+            />
 
-      {message ? (
-        <p
-          role="status"
-          aria-live="polite"
-          style={{
-            margin: 0,
-            border: "1px solid var(--border-color)",
-            borderRadius: 10,
-            padding: "10px 12px",
-            background: "var(--surface-muted)",
-            fontWeight: 700,
-          }}
-        >
-          {message}
-        </p>
-      ) : null}
+            <dl className="draft-limits">
+              {competitionSlug === "march-madness" ? (
+                <>
+                  <div>
+                    <dt>1-seeds</dt>
+                    <dd>{summary.count1} of {MAX_1_SEEDS}</dd>
+                  </div>
+                  <div>
+                    <dt>2-seeds</dt>
+                    <dd>{summary.count2} of {MAX_2_SEEDS}</dd>
+                  </div>
+                  <div>
+                    <dt>Seeds 14–16</dt>
+                    <dd>{summary.count141516} of {MAX_14_TO_16_SEEDS}</dd>
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <dt>Gold tier and above</dt>
+                  <dd>{summary.countWorldCupElite} of {WORLD_CUP_MAX_ELITE_TEAMS}</dd>
+                </div>
+              )}
+            </dl>
+
+            {summary.isValid ? null : (
+              <p className="draft-invalid" role="alert">
+                {summary.error ?? "This draft breaks a draft rule."}
+              </p>
+            )}
+
+            <UiButton type="button" onClick={() => void saveDraft()} disabled={saveDisabled} variant="primary" size="lg" fullWidth>
+              {saveLabel}
+            </UiButton>
+            {hasUnsavedChanges && !draftsLocked ? <p className="draft-unsaved">You have unsaved changes.</p> : null}
+          </section>
+
+          <section className="draft-summary-card" aria-labelledby="draft-selected-title">
+            <div className="draft-panel-head">
+              <h2 id="draft-selected-title">Your teams</h2>
+              <span>{selectedTeams.length}</span>
+            </div>
+            {selectedTeams.length === 0 ? (
+              <p className="draft-muted">No teams yet. Check teams in the list to add them.</p>
+            ) : (
+              <ul className="draft-selected-list">
+                {selectedTeams.map((team) => (
+                  <li key={team.id}>
+                    <span className="draft-selected-name">
+                      {teamName(team)}
+                      <small>{teamMeta(team)}</small>
+                    </span>
+                    <span className="num">{team.cost}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="draft-summary-card" aria-labelledby="draft-pools-title">
+            <div className="draft-panel-head">
+              <h2 id="draft-pools-title">Pools using this draft</h2>
+              <button
+                type="button"
+                className="auth-text-button"
+                onClick={() => void loadLinkedPools(true)}
+                disabled={linkedPoolsLoading}
+              >
+                {linkedPoolsLoading ? "Refreshing…" : "Refresh"}
+              </button>
+            </div>
+            {linkedPools.length === 0 ? (
+              <p className="draft-muted">
+                {linkedPoolsLoading ? "Checking pools…" : "Not entered in any pools yet."}
+              </p>
+            ) : (
+              <>
+                <ul className="draft-selected-list">
+                  {linkedPools.map((entry) => (
+                    <li key={entry.poolId}>
+                      <span className="draft-selected-name">
+                        <Link href={competitionPath(`/pool/${entry.poolId}`, entry.competitionSlug)}>
+                          {entry.poolName ?? "Pool"}
+                        </Link>
+                        <small>
+                          {entry.entryIds.length} {entry.entryIds.length === 1 ? "entry" : "entries"}
+                        </small>
+                      </span>
+                      <button
+                        type="button"
+                        className="draft-delete"
+                        onClick={() => void removeDraftFromPool(entry)}
+                        disabled={removingPoolId === entry.poolId}
+                      >
+                        {removingPoolId === entry.poolId ? "Removing…" : "Remove"}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <p className="draft-muted">Saving this draft updates its entries in these pools.</p>
+              </>
+            )}
+          </section>
+        </aside>
+      </div>
+
+      {/* Phones: keep the budget and Save in reach while scrolling the team list. */}
+      <div className="draft-savebar">
+        <div>
+          <strong className="num">
+            {spent} / {DRAFT_BUDGET}
+          </strong>
+          <span>
+            {selected.size} {selected.size === 1 ? "team" : "teams"}
+            {summary.isValid ? "" : " · Over a limit"}
+          </span>
+        </div>
+        <UiButton type="button" onClick={() => void saveDraft()} disabled={saveDisabled} variant="primary">
+          {saveLabel}
+        </UiButton>
+      </div>
 
       {inspectedTeam ? (
-        <div
-          role="presentation"
-          onClick={() => setInspectedTeam(null)}
-          className="app-sheet-backdrop"
-        >
+        <div role="presentation" onClick={() => setInspectedTeam(null)} className="app-sheet-backdrop">
           <section
             role="dialog"
             aria-modal="true"
-            aria-label={`${toSchoolDisplayName(inspectedTeam.name)} details`}
+            aria-labelledby="team-sheet-title"
             onClick={(event) => event.stopPropagation()}
             className="app-bottom-sheet"
           >
             <div className="app-sheet-grabber" aria-hidden="true" />
             <div className="app-sheet-header">
-              <div>
-                <span className="match-kicker">Team detail</span>
-                <h2>
-                  {competitionSlug === "world-cup" ? (
-                    <WorldCupTeamLabel name={inspectedTeam.name} logoUrl={inspectedTeam.logo_url} />
-                  ) : (
-                    toSchoolDisplayName(inspectedTeam.name)
-                  )}
-                </h2>
-              </div>
-              <button type="button" onClick={() => setInspectedTeam(null)} className="native-only-icon-action">
-                x
+              <h2 id="team-sheet-title">{teamName(inspectedTeam)}</h2>
+              <button
+                type="button"
+                onClick={() => setInspectedTeam(null)}
+                className="ui-btn ui-btn--sm ui-btn--secondary"
+                autoFocus
+              >
+                Close
               </button>
             </div>
             <div className="team-detail-grid">
               <div>
-                <span>Cost</span>
-                <strong>{inspectedTeam.cost}</strong>
+                <span>Price</span>
+                <strong>{inspectedTeam.cost} pts</strong>
               </div>
               <div>
                 <span>{competitionSlug === "world-cup" ? "Tier" : "Seed"}</span>
@@ -948,7 +821,7 @@ export default function DraftDetailPage() {
                 </strong>
               </div>
               <div>
-                <span>Selected</span>
+                <span>In your draft</span>
                 <strong>{selected.has(inspectedTeam.id) ? "Yes" : "No"}</strong>
               </div>
             </div>
