@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { draftLibraryLockMessage, formatDraftLockTimeET, isDraftLibraryLocked, isDraftLocked } from "@/lib/draftLock";
 import { isMissingSavedDraftTablesError, sameTeamSet, type SavedDraftPickRow } from "@/lib/savedDrafts";
 import { supabase } from "../../lib/supabaseClient";
-import { competitionPath, getCompetition, normalizeCompetitionSlug, type CompetitionSlug } from "@/lib/competitions";
+import { competitionPath, getCompetition, type CompetitionSlug } from "@/lib/competitions";
+import { resolveActiveCompetitionFromLocation } from "@/lib/activeCompetition";
+import AuthBar from "../login/AuthBar";
 import { canUseLegacyMarchMadnessFallback } from "@/lib/competitionData";
 import { UiEmptyState, UiErrorState, UiFormField, UiInput, UiLoadingState, UiStatus } from "../components/ui/primitives";
 
@@ -98,7 +100,13 @@ function lockedEntriesMessage(pool: PoolRow, competitionSlug: CompetitionSlug) {
 
 function PoolsPageContent() {
   const searchParams = useSearchParams();
-  const competitionSlug = normalizeCompetitionSlug(searchParams.get("competition"));
+  const pathname = usePathname();
+  // URL first, then the competition the user last viewed.
+  const competitionSlug = useMemo(
+    () => resolveActiveCompetitionFromLocation(pathname, searchParams),
+    [pathname, searchParams],
+  );
+  const [reloadKey, setReloadKey] = useState(0);
   const competition = getCompetition(competitionSlug);
   const [loading, setLoading] = useState(true);
   const [allPools, setAllPools] = useState<PoolRow[]>([]);
@@ -149,6 +157,7 @@ function PoolsPageContent() {
       }
 
       if (allErr) {
+        console.warn("Pools failed to load:", allErr.message);
         setAllPoolsMsg(allErr.message);
         setMyPoolsMsg(allErr.message);
         setLoading(false);
@@ -164,7 +173,6 @@ function PoolsPageContent() {
       if (!user) {
         setUserId(null);
         setMyPools([]);
-        setMyPoolsMsg("Log in to see pools you have joined.");
         setActiveTab("discover");
         setLoading(false);
         return;
@@ -178,6 +186,7 @@ function PoolsPageContent() {
         .eq("user_id", user.id);
 
       if (memberErr) {
+        console.warn("Pool memberships failed to load:", memberErr.message);
         setMyPools([]);
         setMyPoolsMsg(memberErr.message);
         setLoading(false);
@@ -196,7 +205,11 @@ function PoolsPageContent() {
     };
 
     void load();
-  }, [competitionSlug]);
+  }, [competitionSlug, reloadKey]);
+
+  function retryLoad() {
+    setReloadKey((key) => key + 1);
+  }
 
   const myPoolIds = useMemo(() => new Set(myPools.map((pool) => pool.id)), [myPools]);
 
@@ -302,7 +315,7 @@ function PoolsPageContent() {
     if (draftsQuery.error) {
       setDraftModalLoading(false);
       if (isMissingSavedDraftTablesError(draftsQuery.error.message)) {
-        setDraftModalMessage("Saved drafts are not migrated yet. Run db/migrations/20260316_saved_drafts.sql.");
+        setDraftModalMessage("Saved drafts aren’t available right now. Try again later.");
         return;
       }
       setDraftModalMessage(draftsQuery.error.message);
@@ -327,7 +340,7 @@ function PoolsPageContent() {
     if (picksQuery.error) {
       setDraftModalLoading(false);
       if (isMissingSavedDraftTablesError(picksQuery.error.message)) {
-        setDraftModalMessage("Saved drafts are not migrated yet. Run db/migrations/20260316_saved_drafts.sql.");
+        setDraftModalMessage("Saved drafts aren’t available right now. Try again later.");
         return;
       }
       setDraftModalMessage(picksQuery.error.message);
@@ -681,339 +694,231 @@ function PoolsPageContent() {
     setSelectedDraftIds(new Set());
   }
 
+  const myCount = myPools.length;
+  const poolHref = (pool: PoolRow, suffix = "") => competitionPath(`/pool/${pool.id}${suffix}`, competitionSlug);
+
   return (
-    <main className="match-shell pools-match-shell">
-      <section className="match-app-top" aria-label={`${competition.shortName} pools overview`}>
-        <div className="match-topline">
-          <div className="match-title-stack">
-            <span className="match-kicker">{competition.sport}</span>
-            <h1 className="match-title">{competition.shortName} Pools</h1>
-            <p className="match-subtitle">
-              Track your groups, enter saved drafts, and jump into standings with one scan.
-            </p>
-          </div>
-
-          <div className="match-actions">
-            <Link
-              href={competitionPath("/pools/new", competitionSlug)}
-              className="native-only-icon-action native-only-icon-action--primary"
-              aria-disabled={poolsLocked}
-              onClick={(event) => {
-                if (!poolsLocked) return;
-                event.preventDefault();
-                setJoinStatus({ tone: "error", text: poolsLockedMessage });
-              }}
-              aria-label={poolsLocked ? "Pool creation locked" : "Create a new pool"}
-              title={poolsLocked ? "Pool creation locked" : "Create a new pool"}
-            >
-              <span aria-hidden="true" style={{ fontSize: 26, fontWeight: 800, lineHeight: 1 }}>
-                +
-              </span>
-            </Link>
-          </div>
+    <main className="pools-page">
+      <AuthBar />
+      <header className="pools-header">
+        <div>
+          <h1>Pools</h1>
+          <p title={poolsLocked ? poolsLockedMessage : undefined}>
+            {competition.shortName}
+            {poolsLocked ? " · Entries closed" : ""}
+          </p>
         </div>
+        {poolsLocked ? null : (
+          <Link href={competitionPath("/pools/new", competitionSlug)} className="ui-btn ui-btn--md ui-btn--primary">
+            Create pool
+          </Link>
+        )}
+      </header>
 
-        <div className="match-date-strip" aria-label="Pool counts">
-          <div className="match-stat-pill">
-            <span>Joined</span>
-            <strong>{myPools.length}</strong>
-          </div>
-          <div className="match-stat-pill">
-            <span>Available</span>
-            <strong>{discoverPools.length}</strong>
-          </div>
-        </div>
+      <div className="segmented" role="group" aria-label="Pool view">
+        <button type="button" aria-pressed={activeTab === "my"} onClick={() => setActiveTab("my")}>
+          My pools{userId && !loading ? ` (${myCount})` : ""}
+        </button>
+        <button type="button" aria-pressed={activeTab === "discover"} onClick={() => setActiveTab("discover")}>
+          Find a pool
+        </button>
+      </div>
 
-        <div className="match-tabs" role="tablist" aria-label="Pool views">
-          <button
-            type="button"
-            onClick={() => setActiveTab("my")}
-            className="match-tab"
-            data-active={activeTab === "my"}
-            role="tab"
-            aria-selected={activeTab === "my"}
-          >
-            My Pools
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("discover")}
-            className="match-tab"
-            data-active={activeTab === "discover"}
-            role="tab"
-            aria-selected={activeTab === "discover"}
-          >
-            Discover
-          </button>
-        </div>
-
-        {joinStatus ? (
-          <UiStatus
-            role="status"
-            aria-live="polite"
-            className="match-status"
-            tone={joinStatus.tone}
-          >
-            {joinStatus.text}
-          </UiStatus>
-        ) : null}
-      </section>
+      {joinStatus ? (
+        <UiStatus role="status" aria-live="polite" tone={joinStatus.tone}>
+          {joinStatus.text}
+        </UiStatus>
+      ) : null}
 
       {activeTab === "my" ? (
-        <section className="match-section">
-          <div className="match-section-header">
-            <div>
-              <span className="match-section-kicker">Following</span>
-              <h2>My Pools</h2>
-            </div>
-            <span>{myPools.length}</span>
-          </div>
-
+        <section aria-label="My pools" className="pools-section">
           {loading ? (
-            <UiLoadingState
-              className="match-state-card"
-              title="loading pools"
-              description="checking your memberships and available entries."
-            />
-          ) : null}
-          {myPoolsMsg ? (
-            <UiErrorState
-              as="div"
-              className="match-state-card"
-              title="couldn't load your pools"
-              description={myPoolsMsg}
-            />
-          ) : null}
-
-          {!loading && !myPoolsMsg && myPools.length === 0 ? (
+            <UiLoadingState title="Loading your pools" description="One moment." />
+          ) : !userId ? (
             <UiEmptyState
               as="div"
-              className="match-empty-card"
-              title="your pool list is still empty"
-              description="join a pool to start tracking standings, brackets, and draft entries from the app shell."
+              title="Log in to see your pools"
+              description="Pools you join will show up here."
+              actions={
+                <Link href="/login" className="ui-btn ui-btn--md ui-btn--primary">
+                  Log in
+                </Link>
+              }
+            />
+          ) : myPoolsMsg ? (
+            <UiErrorState
+              as="div"
+              title="We couldn’t load your pools"
+              description="Check your connection and try again."
+              actions={
+                <button type="button" className="ui-btn ui-btn--md ui-btn--secondary" onClick={retryLoad}>
+                  Try again
+                </button>
+              }
+            />
+          ) : myCount === 0 ? (
+            <UiEmptyState
+              as="div"
+              title="You haven’t joined a pool yet"
+              description="Find a pool to join, or create one and invite friends."
               actions={
                 <>
-                <button type="button" onClick={() => setActiveTab("discover")} className="ui-btn ui-btn--md ui-btn--primary">
-                  Discover pools
-                </button>
-                <Link href={competitionPath("/drafts", competitionSlug)} className="ui-btn ui-btn--md ui-btn--secondary">
-                  Open drafts
-                </Link>
-                {poolsLocked ? null : (
-                  <Link href={competitionPath("/pools/new", competitionSlug)} className="ui-btn ui-btn--md ui-btn--secondary">
-                    Create a pool
-                  </Link>
-                )}
+                  <button type="button" onClick={() => setActiveTab("discover")} className="ui-btn ui-btn--md ui-btn--primary">
+                    Find a pool
+                  </button>
+                  {poolsLocked ? null : (
+                    <Link href={competitionPath("/pools/new", competitionSlug)} className="ui-btn ui-btn--md ui-btn--secondary">
+                      Create pool
+                    </Link>
+                  )}
                 </>
               }
             />
-          ) : null}
-
-          {!loading && myPools.length > 0 ? (
-            <ul className="match-list">
+          ) : (
+            <ul className="pools-list">
               {myPools.map((pool) => {
                 const entriesLocked = isPoolEntryLocked(pool, competitionSlug);
                 return (
-                  <li key={pool.id}>
-                    <article className="match-row match-row--tappable">
-                      <Link
-                        href={competitionPath(`/pool/${pool.id}`, competitionSlug)}
-                        className="match-row-main match-row-main--link"
-                        aria-label={`Open ${pool.name}`}
-                      >
-                        <span className="match-live-dot" data-locked={entriesLocked} aria-hidden="true" />
-                        <div className="match-row-copy">
-                          <div className="match-row-title">{pool.name}</div>
-                          <div className="match-row-subtitle">
-                            {entriesLocked
-                              ? `Locked at ${formatDraftLockTimeET(pool.lock_time, competitionSlug)}`
-                              : "Entries are open"}
-                          </div>
-                        </div>
+                  <li key={pool.id} className="pools-row">
+                    <Link href={poolHref(pool)} className="pools-row-main">
+                      <strong>{pool.name}</strong>
+                      <span>
+                        {privacyLabel(pool)} ·{" "}
+                        {entriesLocked
+                          ? `Entries closed ${formatDraftLockTimeET(pool.lock_time, competitionSlug)}`
+                          : "Entries open"}
+                      </span>
+                    </Link>
+                    <div className="pools-row-actions">
+                      <Link href={poolHref(pool, "/leaderboard")} className="ui-btn ui-btn--sm ui-btn--secondary">
+                        Standings
                       </Link>
-                      <div className="match-row-meta">
-                        <span className="match-badge">
-                          {privacyLabel(pool)}
-                        </span>
-                        <span className="match-mini-score">{entriesLocked ? "FT" : "Live"}</span>
-                      </div>
-                      <div className="match-row-actions">
-                        <Link
-                          href={competitionPath(`/pool/${pool.id}/leaderboard`, competitionSlug)}
-                          className="match-row-action"
-                        >
-                          Leaderboard
+                      {entriesLocked ? null : (
+                        <Link href={poolHref(pool, "/draft")} className="ui-btn ui-btn--sm ui-btn--primary">
+                          Enter drafts
                         </Link>
-                        <Link
-                          href={competitionPath(`/pool/${pool.id}/draft`, competitionSlug)}
-                          className="match-row-action match-row-action--accent"
-                          style={{
-                            opacity: entriesLocked ? 0.7 : 1,
-                            pointerEvents: entriesLocked ? "none" : undefined,
-                          }}
-                          aria-disabled={entriesLocked}
-                        >
-                          {entriesLocked ? "Entries Locked" : "Enter Drafts"}
-                        </Link>
-                      </div>
-                    </article>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
-        </section>
-      ) : null}
-
-      {activeTab === "discover" ? (
-        <section className="match-section">
-          <div className="match-section-header">
-            <div>
-              <span className="match-section-kicker">All Competitions</span>
-              <h2>Discover</h2>
-            </div>
-            <span>{filteredDiscoverPools.length}</span>
-          </div>
-
-          <div className="match-search-panel">
-            <div className="match-search-label">
-              <label htmlFor="pool-search">
-                Search pools
-              </label>
-              <p>
-                Find a pool by name, then join it and choose which saved drafts you want to enter.
-              </p>
-            </div>
-            <input
-              id="pool-search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Find by pool name"
-              className="match-search-input"
-            />
-            {!userId ? (
-              <p className="match-search-hint">
-                Log in to join pools and enter drafts.
-              </p>
-            ) : null}
-          </div>
-
-          {allPoolsMsg ? (
-            <UiErrorState
-              as="div"
-              className="match-state-card"
-              title="couldn't load discover"
-              description={allPoolsMsg}
-            />
-          ) : null}
-          {!loading && !allPoolsMsg && filteredDiscoverPools.length === 0 ? (
-            <UiEmptyState
-              as="div"
-              className="match-empty-card"
-              title={query.trim() ? "no pools match your search" : "no pools available"}
-              description={
-                query.trim()
-                  ? "try a shorter pool name or clear the search to see everything."
-                  : "check back later or create your own pool when entries are open."
-              }
-            />
-          ) : null}
-
-          {!loading && filteredDiscoverPools.length > 0 ? (
-            <ul className="match-list">
-              {filteredDiscoverPools.map((pool) => {
-                const isPrivate = (pool.is_private ?? true) !== false;
-
-                return (
-                  <li key={pool.id}>
-                    <div className="match-row match-row--tappable">
-                      <button
-                        type="button"
-                        onClick={() => openJoinModal(pool)}
-                        disabled={!userId}
-                        className="match-row-main match-row-main--button"
-                        aria-label={`Join ${pool.name}`}
-                      >
-                        <span className="match-live-dot" data-locked={isPrivate} aria-hidden="true" />
-                        <div className="match-row-copy">
-                          <div className="match-row-title">{pool.name}</div>
-                          <div className="match-row-subtitle">
-                            {isPrivate ? "Private pool with password protection" : "Public pool ready to join"}
-                          </div>
-                        </div>
-                      </button>
-                      <div className="match-row-meta">
-                        <span className="match-badge" data-open={!isPrivate}>
-                          {isPrivate ? "Private" : "Public"}
-                        </span>
-                        <span className="match-mini-score">Join</span>
-                      </div>
-
-                      <div className="match-row-actions">
-                        <button
-                          type="button"
-                          onClick={() => openJoinModal(pool)}
-                          disabled={!userId}
-                          className="match-row-action match-row-action--accent"
-                        >
-                          Join + Enter Drafts
-                        </button>
-                        <Link
-                          href={competitionPath(`/pool/${pool.id}/leaderboard`, competitionSlug)}
-                          className="match-row-action"
-                        >
-                          Preview Leaderboard
-                        </Link>
-                      </div>
+                      )}
                     </div>
                   </li>
                 );
               })}
             </ul>
-          ) : null}
+          )}
+        </section>
+      ) : null}
+
+      {activeTab === "discover" ? (
+        <section aria-label="Find a pool" className="pools-section">
+          <div className="pools-search">
+            <label htmlFor="pool-search">Search pools</label>
+            <UiInput
+              id="pool-search"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Pool name"
+            />
+          </div>
+
+          {loading ? (
+            <UiLoadingState title="Loading pools" description="One moment." />
+          ) : allPoolsMsg ? (
+            <UiErrorState
+              as="div"
+              title="We couldn’t load pools"
+              description="Check your connection and try again."
+              actions={
+                <button type="button" className="ui-btn ui-btn--md ui-btn--secondary" onClick={retryLoad}>
+                  Try again
+                </button>
+              }
+            />
+          ) : filteredDiscoverPools.length === 0 ? (
+            <UiEmptyState
+              as="div"
+              title={
+                query.trim()
+                  ? "No pools match your search"
+                  : allPools.length === 0
+                    ? `No ${competition.shortName} pools yet`
+                    : "You’re already in every pool"
+              }
+              description={
+                query.trim()
+                  ? "Try a shorter name, or clear the search to see every pool."
+                  : poolsLocked
+                    ? "Entries for this competition are closed."
+                    : "Create a pool and invite friends with a link."
+              }
+            />
+          ) : (
+            <>
+              {!userId ? <p className="pools-hint">Log in to join a pool.</p> : null}
+              <ul className="pools-list">
+                {filteredDiscoverPools.map((pool) => {
+                  const isPrivate = (pool.is_private ?? true) !== false;
+                  return (
+                    <li key={pool.id} className="pools-row">
+                      <div className="pools-row-main">
+                        <strong>{pool.name}</strong>
+                        <span>{isPrivate ? "Private · Password required" : "Public · Anyone can join"}</span>
+                      </div>
+                      <div className="pools-row-actions">
+                        <Link href={poolHref(pool, "/leaderboard")} className="ui-btn ui-btn--sm ui-btn--secondary">
+                          Standings
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => openJoinModal(pool)}
+                          disabled={!userId}
+                          className="ui-btn ui-btn--sm ui-btn--primary"
+                          aria-label={`Join ${pool.name}`}
+                        >
+                          Join
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
         </section>
       ) : null}
 
       {joinModalPool ? (
-        <div
-          role="presentation"
-          onClick={closeJoinModal}
-          className="app-modal-backdrop"
-        >
+        <div role="presentation" onClick={closeJoinModal} className="app-modal-backdrop">
           <section
             role="dialog"
             aria-modal="true"
-            aria-label="Join pool"
+            aria-labelledby="join-pool-title"
             onClick={(event) => event.stopPropagation()}
             className="app-modal"
           >
-            <h2>
-              {myPoolIds.has(joinModalPool.id) ? `Enter Drafts in ${joinModalPool.name}` : `Join ${joinModalPool.name}`}
+            <h2 id="join-pool-title">
+              {myPoolIds.has(joinModalPool.id) ? `Enter drafts in ${joinModalPool.name}` : `Join ${joinModalPool.name}`}
             </h2>
             <p className="app-modal-copy">
               {myPoolIds.has(joinModalPool.id)
-                ? "You are already in this pool. Continue to choose one or more drafts to enter."
+                ? "You’re already in this pool. Next, choose which drafts to enter."
                 : isPoolEntryLocked(joinModalPool, competitionSlug)
-                ? "You can still join this pool, but draft entry and leave are locked."
-                : (joinModalPool.is_private ?? true) !== false
-                ? "Enter the pool password to continue."
-                : "This is a public pool. Continue to pick which drafts to enter."}
-            </p>
-            <p className="ui-field-helper">
-              joining gives you access to the pool; entering drafts creates the leaderboard entries.
+                  ? "You can still join to follow the standings, but entries are closed."
+                  : (joinModalPool.is_private ?? true) !== false
+                    ? "This pool is private. Enter its password, then choose which drafts to enter."
+                    : "Join this pool, then choose which drafts to enter."}
             </p>
 
             {(joinModalPool.is_private ?? true) !== false && !myPoolIds.has(joinModalPool.id) ? (
               <UiFormField
-                label="pool password"
+                label="Pool password"
                 htmlFor="join-pool-password"
-                required
-                helperText="ask the pool creator if you do not have this yet."
+                helperText="Ask the person who created the pool."
                 error={joinStatus?.text === "Enter the pool password to continue." ? joinStatus.text : undefined}
               >
                 <UiInput
                   id="join-pool-password"
                   type="password"
+                  autoFocus
                   value={joinPasswordInput}
                   onChange={(event) => setJoinPasswordInput(event.target.value)}
                   onKeyDown={(event) => {
@@ -1021,7 +926,6 @@ function PoolsPageContent() {
                       void joinPoolThenPickDrafts();
                     }
                   }}
-                  placeholder="pool password"
                   aria-invalid={joinStatus?.text === "Enter the pool password to continue."}
                 />
               </UiFormField>
@@ -1042,7 +946,7 @@ function PoolsPageContent() {
                 disabled={joiningPool}
                 className="ui-btn ui-btn--md ui-btn--primary"
               >
-                {joiningPool ? "Joining..." : isPoolEntryLocked(joinModalPool, competitionSlug) ? "Join Pool" : "Continue"}
+                {joiningPool ? "Joining…" : isPoolEntryLocked(joinModalPool, competitionSlug) ? "Join pool" : "Continue"}
               </button>
             </div>
           </section>
@@ -1050,38 +954,26 @@ function PoolsPageContent() {
       ) : null}
 
       {draftModalPool ? (
-        <div
-          role="presentation"
-          onClick={closeDraftModal}
-          className="app-modal-backdrop app-modal-backdrop--raised"
-        >
+        <div role="presentation" onClick={closeDraftModal} className="app-modal-backdrop app-modal-backdrop--raised">
           <section
             role="dialog"
             aria-modal="true"
-            aria-label="Select drafts to enter"
+            aria-labelledby="enter-drafts-title"
             onClick={(event) => event.stopPropagation()}
             className="app-modal app-modal--wide"
           >
-            <div style={{ display: "grid", gap: 4 }}>
-              <h2>Enter Drafts in {draftModalPool.name}</h2>
+            <div className="pools-modal-intro">
+              <h2 id="enter-drafts-title">Enter drafts in {draftModalPool.name}</h2>
               <p className="app-modal-copy">
-                Select one or more drafts below. Each selected draft creates its own entry in this pool.
-              </p>
-              <p className="ui-field-helper">
-                each selected draft is scored separately, so you can compare different strategies.
+                Each draft you choose becomes its own entry in the standings, so you can try different strategies.
               </p>
             </div>
 
-            {draftModalLoading ? (
-              <UiLoadingState
-                title="loading your drafts"
-                description="checking saved drafts, selected teams, and existing pool entries."
-              />
-            ) : null}
+            {draftModalLoading ? <UiLoadingState title="Loading your drafts" description="One moment." /> : null}
 
             {!draftModalLoading && availableDrafts.length > 0 ? (
               <>
-                <div className="app-modal-actions" style={{ justifyContent: "flex-start" }}>
+                <div className="app-modal-actions pools-modal-select">
                   <button
                     type="button"
                     onClick={selectAllDrafts}
@@ -1102,38 +994,25 @@ function PoolsPageContent() {
 
                 <div className="app-modal-option-list">
                   {availableDrafts.map((draft) => {
-                    const picks = draftPickMap.get(draft.id);
-                    const pickCount = picks?.size ?? 0;
+                    const pickCount = draftPickMap.get(draft.id)?.size ?? 0;
                     const isAlreadyEntered = alreadyEnteredDraftIds.has(draft.id);
                     const checked = isAlreadyEntered || selectedDraftIds.has(draft.id);
 
                     return (
-                      <label
-                        key={draft.id}
-                        className="app-modal-option"
-                        data-checked={checked}
-                        data-disabled={isAlreadyEntered}
-                      >
+                      <label key={draft.id} className="app-modal-option" data-checked={checked} data-disabled={isAlreadyEntered}>
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleDraftSelection(draft.id)}
                           disabled={draftModalSubmitting || isAlreadyEntered || draftModalPoolLocked}
                         />
-                        <div style={{ display: "grid", gap: 2 }}>
-                          <div style={{ fontWeight: 900 }}>
-                            {draft.name}
-                            {isAlreadyEntered ? " (already entered)" : ""}
-                          </div>
-                          <div style={{ fontSize: 13, opacity: 0.8 }}>
-                            {pickCount} team{pickCount === 1 ? "" : "s"} selected
-                          </div>
-                          {!isAlreadyEntered ? (
-                            <div className="ui-field-helper">
-                              selecting this draft will add it to the pool standings.
-                            </div>
-                          ) : null}
-                        </div>
+                        <span className="pools-draft-option">
+                          <strong>{draft.name}</strong>
+                          <span>
+                            {pickCount} {pickCount === 1 ? "team" : "teams"}
+                            {isAlreadyEntered ? " · Already entered" : ""}
+                          </span>
+                        </span>
                       </label>
                     );
                   })}
@@ -1144,21 +1023,20 @@ function PoolsPageContent() {
             {!draftModalLoading && availableDrafts.length === 0 ? (
               <UiEmptyState
                 as="div"
-                title="no drafts available"
-                description="create a saved draft first, then come back to enter it in this pool."
+                title="You don’t have any saved drafts"
+                description="Create a draft first, then come back to enter it in this pool."
                 actions={
                   <Link href={competitionPath("/drafts", competitionSlug)} className="ui-btn ui-btn--md ui-btn--primary">
-                    open drafts
+                    Go to drafts
                   </Link>
                 }
               />
             ) : null}
 
-            {draftModalMessage ? (
+            {draftModalMessage && availableDrafts.length > 0 ? (
               <UiStatus
                 tone={
-                  draftModalMessage.toLowerCase().includes("created") ||
-                  draftModalMessage.toLowerCase().includes("entered")
+                  draftModalMessage.toLowerCase().includes("created") || draftModalMessage.toLowerCase().includes("entered")
                     ? "success"
                     : "error"
                 }
@@ -1171,9 +1049,9 @@ function PoolsPageContent() {
               <Link
                 href={competitionPath("/drafts", competitionSlug)}
                 onClick={closeDraftModal}
-                className="ui-btn ui-btn--md ui-btn--secondary"
+                className="ui-btn ui-btn--md ui-btn--ghost"
               >
-                Manage Drafts
+                Manage drafts
               </Link>
               <div className="app-modal-actions">
                 <button
@@ -1182,7 +1060,7 @@ function PoolsPageContent() {
                   disabled={draftModalSubmitting}
                   className="ui-btn ui-btn--md ui-btn--secondary"
                 >
-                  Close
+                  Cancel
                 </button>
                 <button
                   type="button"
@@ -1191,8 +1069,10 @@ function PoolsPageContent() {
                   className="ui-btn ui-btn--md ui-btn--primary"
                 >
                   {draftModalSubmitting
-                    ? "Entering..."
-                    : `Enter ${selectedDraftCount} Draft${selectedDraftCount === 1 ? "" : "s"}`}
+                    ? "Entering…"
+                    : selectedDraftCount === 0
+                      ? "Enter drafts"
+                      : `Enter ${selectedDraftCount} ${selectedDraftCount === 1 ? "draft" : "drafts"}`}
                 </button>
               </div>
             </div>

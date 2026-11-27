@@ -1,17 +1,24 @@
 "use client";
 
-import { Suspense, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { Suspense, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "../../../lib/supabaseClient";
 import { trackEvent } from "@/lib/analytics";
-import { UiButton, UiFormField, UiInput, UiStatus } from "../../components/ui/primitives";
-import { competitionPath, getCompetition, normalizeCompetitionSlug } from "@/lib/competitions";
+import { UiButton, UiFormField, UiInput } from "../../components/ui/primitives";
+import { competitionPath, getCompetition } from "@/lib/competitions";
+import { resolveActiveCompetitionFromLocation } from "@/lib/activeCompetition";
+import AuthBar from "../../login/AuthBar";
 import { draftLibraryLockMessage, isDraftLibraryLocked } from "@/lib/draftLock";
 
 function NewPoolPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const competitionSlug = normalizeCompetitionSlug(searchParams.get("competition"));
+  const pathname = usePathname();
+  const competitionSlug = useMemo(
+    () => resolveActiveCompetitionFromLocation(pathname, searchParams),
+    [pathname, searchParams],
+  );
   const competition = getCompetition(competitionSlug);
   const poolsLocked = isDraftLibraryLocked(competitionSlug);
   const poolsLockedMessage = draftLibraryLockMessage(competitionSlug);
@@ -39,7 +46,7 @@ function NewPoolPageContent() {
     const { data: sessionData } = await supabase.auth.getSession();
     const session = sessionData.session;
     if (!session) {
-      setMsg("Please log in first.");
+      setMsg("Log in to create a pool.");
       trackEvent({
         eventName: "pool_create_failure",
         metadata: { reason: "not_authenticated" },
@@ -80,7 +87,7 @@ function NewPoolPageContent() {
     }
 
     if (poolPassword !== confirmation) {
-      setMsg("Pool passwords do not match.");
+      setMsg("The passwords don’t match.");
       trackEvent({
         eventName: "pool_create_failure",
         metadata: { reason: "password_mismatch" },
@@ -108,7 +115,7 @@ function NewPoolPageContent() {
     };
 
     if (!res.ok || !body.poolId) {
-      setMsg(body.error ?? "Failed to create pool.");
+      setMsg(body.error ?? "We couldn’t create the pool. Try again.");
       trackEvent({
         eventName: "pool_create_failure",
         metadata: { reason: body.error ?? "api_error" },
@@ -125,93 +132,102 @@ function NewPoolPageContent() {
     router.push(competitionPath(`/pool/${body.poolId}/draft`, competitionSlug));
   }
 
+  const passwordTooShort = password.trim().length > 0 && password.trim().length < 4;
+  const passwordsMismatch = Boolean(confirmPassword && password !== confirmPassword);
+
   return (
-    <main className="page-shell page-card app-form-card" style={{ maxWidth: 520 }}>
-      <h1>
-        Create a {competition.shortName} Pool
-      </h1>
+    <main className="auth-page">
+      <AuthBar />
+      <div className="auth-column">
+        <section className="auth-card" aria-labelledby="new-pool-title">
+          <div className="auth-card-intro">
+            <h1 id="new-pool-title">Create a pool</h1>
+            <p>
+              {poolsLocked
+                ? `Pool creation for ${competition.shortName} is closed. ${poolsLockedMessage}`
+                : `Start a private ${competition.shortName} pool. Friends join with the password you set.`}
+            </p>
+          </div>
 
-      <form onSubmit={createPool} className="app-form">
-        <UiFormField
-          label="pool name"
-          htmlFor="pool-name"
-          required
-          helperText="choose a name your group will recognize."
-          error={name.trim().length === 0 && msg === "Enter a pool name." ? msg : undefined}
-        >
-          <UiInput
-            id="pool-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            disabled={poolsLocked || saving}
-            placeholder="bracketball friends 2026"
-            aria-invalid={name.trim().length === 0 && msg === "Enter a pool name."}
-          />
-        </UiFormField>
+          {poolsLocked ? (
+            <Link href={competitionPath("/pools", competitionSlug)} className="ui-btn ui-btn--lg ui-btn--secondary ui-btn--full">
+              Back to pools
+            </Link>
+          ) : (
+            <form onSubmit={createPool} className="auth-form">
+              <UiFormField
+                label="Pool name"
+                htmlFor="pool-name"
+                helperText="A name your group will recognize."
+                error={name.trim().length === 0 && msg === "Enter a pool name." ? msg : undefined}
+              >
+                <UiInput
+                  id="pool-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  disabled={saving}
+                  placeholder="Office pool 2026"
+                  required
+                  aria-invalid={name.trim().length === 0 && msg === "Enter a pool name."}
+                />
+              </UiFormField>
 
-        <UiFormField
-          label="pool password"
-          htmlFor="pool-password"
-          required
-          helperText="members need this password to join."
-          error={password.trim().length > 0 && password.trim().length < 4 ? "use at least 4 characters." : undefined}
-        >
-          <UiInput
-            id="pool-password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            disabled={poolsLocked || saving}
-            placeholder="pool password"
-            minLength={4}
-            aria-invalid={password.trim().length > 0 && password.trim().length < 4}
-          />
-        </UiFormField>
+              <UiFormField
+                label="Pool password"
+                htmlFor="pool-password"
+                helperText="At least 4 characters. Share it with the people you invite."
+                error={passwordTooShort ? "Use at least 4 characters." : undefined}
+              >
+                <UiInput
+                  id="pool-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={saving}
+                  minLength={4}
+                  required
+                  autoComplete="new-password"
+                  aria-invalid={passwordTooShort}
+                />
+              </UiFormField>
 
-        <UiFormField
-          label="confirm password"
-          htmlFor="pool-confirm-password"
-          required
-          error={confirmPassword && password !== confirmPassword ? "passwords do not match." : undefined}
-        >
-          <UiInput
-            id="pool-confirm-password"
-            type="password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            disabled={poolsLocked || saving}
-            placeholder="confirm pool password"
-            minLength={4}
-            aria-invalid={Boolean(confirmPassword && password !== confirmPassword)}
-          />
-        </UiFormField>
+              <UiFormField
+                label="Confirm password"
+                htmlFor="pool-confirm-password"
+                error={passwordsMismatch ? "The passwords don’t match." : undefined}
+              >
+                <UiInput
+                  id="pool-confirm-password"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  disabled={saving}
+                  minLength={4}
+                  required
+                  autoComplete="new-password"
+                  aria-invalid={passwordsMismatch}
+                />
+              </UiFormField>
 
-        <UiButton
-          type="submit"
-          disabled={saving || poolsLocked}
-          variant={poolsLocked ? "ghost" : "primary"}
-          size="lg"
-          fullWidth
-        >
-          {saving ? "Creating..." : poolsLocked ? "Pool Creation Locked" : "Create pool"}
-        </UiButton>
-      </form>
+              <UiButton type="submit" disabled={saving} variant="primary" size="lg" fullWidth>
+                {saving ? "Creating pool…" : "Create pool"}
+              </UiButton>
+            </form>
+          )}
 
-      <p className="app-form-note">
-        {poolsLocked ? poolsLockedMessage : "New pools are private by default and require this password to join."}
-      </p>
+          {msg && !(name.trim().length === 0 && msg === "Enter a pool name.") ? (
+            <div className="auth-message" data-tone="error" role="alert">
+              {msg}
+            </div>
+          ) : null}
+        </section>
 
-      {msg ? (
-        <UiStatus
-          tone={
-            msg.toLowerCase().includes("created") || msg.toLowerCase().includes("success")
-              ? "success"
-              : "error"
-          }
-        >
-          {msg}
-        </UiStatus>
-      ) : null}
+        {poolsLocked ? null : (
+          <nav className="auth-links" aria-label="Pools">
+            <Link href={competitionPath("/pools", competitionSlug)}>Back to pools</Link>
+          </nav>
+        )}
+      </div>
     </main>
   );
 }
